@@ -294,3 +294,4 @@ Every active id maps to exactly one ticket; reserved ids (REQ-A-7, REQ-F-7, REQ-
 
 ## Plan extensions
 (none yet)
+- 2026-12-09 — worker effort for every ticket changed xhigh → **high** by the operator at SETUP ("…should use Claude Opus 5.5 1M high not xhigh effort", LEDGER GATE DECISIONS 2026-12-09T07:58:28Z); sizing unchanged (same window).

@@ -1,0 +1,129 @@
+package main
+
+import (
+	"fmt"
+	"io"
+	"os"
+	"runtime"
+
+	"github.com/spf13/cobra"
+
+	"github.com/SteveVitali/claude-beckon/internal/agent"
+	"github.com/SteveVitali/claude-beckon/internal/agent/claudecode"
+	"github.com/SteveVitali/claude-beckon/internal/paths"
+	"github.com/SteveVitali/claude-beckon/internal/platform"
+)
+
+// Command annotations the root acts on.
+const (
+	// annotNative marks a command that needs the hook, daemon or adapters,
+	// which are no-ops off macOS and Linux (REQ-PL-3).
+	annotNative = "beckon/native"
+	// annotAlwaysZero marks hook and focus, which always exit 0 (REQ-CL-6).
+	annotAlwaysZero = "beckon/always-zero"
+	// annotSilent marks hook, which never writes to its streams (§4.2).
+	annotSilent = "beckon/silent"
+)
+
+// globals are the global flags (§9) and the outside world the commands read,
+// injected so tests never touch the developer's real environment or files.
+type globals struct {
+	configPath string
+	noColor    bool
+
+	env  paths.Env
+	home string
+	goos string
+	// ran is set once cobra has parsed flags and arguments and is about to
+	// run a command; an error before that point is a usage error.
+	ran bool
+}
+
+func osGlobals() *globals {
+	home, _ := os.UserHomeDir()
+	return &globals{env: paths.OSEnv, home: home, goos: runtime.GOOS}
+}
+
+// defaultAgents is the agent registry this build ships: Claude Code only
+// (REQ-AG-1).
+func defaultAgents() *agent.Registry {
+	r, err := agent.NewRegistry(claudecode.New())
+	if err != nil {
+		panic(err)
+	}
+	return r
+}
+
+func newRootCmd(g *globals) *cobra.Command {
+	root := &cobra.Command{
+		Use:   "claude-beckon",
+		Short: "Native notifications and true state for every Claude Code session",
+		Long: "claude-beckon watches every Claude Code session and posts a native notification,\n" +
+			"whose click takes you to the session's terminal, when a session needs input,\n" +
+			"finishes, has waited too long or fails. `status` shows every session at a glance.",
+		SilenceUsage:  true,
+		SilenceErrors: true,
+		PersistentPreRunE: func(cmd *cobra.Command, _ []string) error {
+			// cobra checks these after this hook; checked here so that they,
+			// like every other flag error, are usage errors.
+			for _, validate := range []func() error{cmd.ValidateRequiredFlags, cmd.ValidateFlagGroups} {
+				if err := validate(); err != nil {
+					return &exitError{exitUsage, err}
+				}
+			}
+			g.ran = true
+			if inherits(cmd, annotNative) {
+				if err := platform.Check(g.goos); err != nil {
+					return refused(err)
+				}
+			}
+			return nil
+		},
+	}
+	root.PersistentFlags().StringVar(&g.configPath, "config", "",
+		"read this config file instead of "+paths.ConfigFile(g.env, g.home, ""))
+	root.PersistentFlags().BoolVar(&g.noColor, "no-color", false,
+		"print without colour (NO_COLOR in the environment does the same)")
+	root.AddCommand(stubCommands()...)
+	root.AddCommand(newConfigCmd(g), newVersionCmd())
+	return root
+}
+
+// inherits reports whether cmd or any command above it carries annotation.
+func inherits(cmd *cobra.Command, annotation string) bool {
+	for c := cmd; c != nil; c = c.Parent() {
+		if c.Annotations[annotation] != "" {
+			return true
+		}
+	}
+	return false
+}
+
+// run executes the command tree against the given streams and returns the
+// exit code.
+func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
+	return runWith(osGlobals(), args, stdin, stdout, stderr)
+}
+
+func runWith(g *globals, args []string, stdin io.Reader, stdout, stderr io.Writer) int {
+	root := newRootCmd(g)
+	root.SetArgs(args)
+	root.SetIn(stdin)
+	root.SetOut(stdout)
+	root.SetErr(stderr)
+	cmd, err := root.ExecuteC()
+	code := exitCode(err, g.ran)
+	if cmd != nil && cmd.Annotations[annotSilent] != "" {
+		return exitOK
+	}
+	if err != nil {
+		fmt.Fprintln(stderr, "Error:", err)
+		if !g.ran && cmd != nil {
+			fmt.Fprintf(stderr, "Run '%s --help' for usage.\n", cmd.CommandPath())
+		}
+	}
+	if cmd != nil && cmd.Annotations[annotAlwaysZero] != "" {
+		return exitOK
+	}
+	return code
+}

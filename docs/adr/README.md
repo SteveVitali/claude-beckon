@@ -6,3 +6,7 @@ One row per ADR, numeric order. Regenerate with `build-memory adr-index`
 
 | ADR | Title | Ticket | Status |
 |---|---|---|---|
+| [ADR-001](ADR-001-package-layout-and-dependency-policy.md) | Package layout and dependency policy | T1 | Accepted |
+| [ADR-002](ADR-002-exit-codes-and-always-zero-commands.md) | Exit-code helper, and hook/focus stubs exit 0 | T1 | Accepted |
+| [ADR-003](ADR-003-configuration-layering.md) | Configuration layering and validation | T1 | Accepted |
+| [ADR-004](ADR-004-agent-seam-types.md) | Agent seam — the normalized Event and Observation types | T1 | Accepted |

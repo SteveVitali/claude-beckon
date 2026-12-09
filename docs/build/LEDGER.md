@@ -15,31 +15,32 @@
 ## CURRENT STATE
 
 ```
-projectStatus:   NOT_STARTED        # NOT_STARTED | IN_PROGRESS | BLOCKED | PAUSED | DONE
-nextTicket:      SETUP
-lastCompleted:   (none)
-blockedOn:       (nothing)          # REAL blocks only; a pending gate is a RETURN PASS row
+projectStatus:   IN_PROGRESS   # NOT_STARTED | IN_PROGRESS | BLOCKED | PAUSED | DONE
+nextTicket:      T2
+lastCompleted:   T1
+blockedOn:       (nothing)
 pauseRequested:  false
 returnPass:      (none)             # comma-separated ticket ids only
 manifest:        docs/tickets/00_MANIFEST.md
 canonicalSpec:   docs/claude-beckon-spec.md
 memoryRoot:      docs/build
-dispatchTarget:  headless · worker=devin/claude-opus-5-5[1m]/xhigh · window=1M · confirmed
-buildWorktree:   (set at SETUP)
-buildBranchBase: (set at SETUP)
-pinnedBaseSha:   (set at SETUP)
-chainTip:        (set at SETUP; advances per completed chained ticket)
+dispatchTarget:  headless · worker=devin/claude-opus-5-5[1m]/high · window=1M · confirmed
+buildWorktree:   /Users/stevenvitali/claude-beckon-build
+buildBranchBase: stevenvitali/claude-beckon
+pinnedBaseSha:   d6c4fed9045ee281d5e7567c479b91ef1f73368d
+chainTip:        stevenvitali/claude-beckon-t1-scaffold
 benchmarkSet:    N/A
-autonomy:        (set by orchestrate-build)
-mergePolicy:     OPERATOR           # NONE | OPERATOR | AUTO-BOTTOM-UP
+autonomy:        checkpoint
+mergePolicy:     AUTO-BOTTOM-UP           # NONE | OPERATOR | AUTO-BOTTOM-UP
 round:           1
-harness:         (set by the driving session)   # optional: <harness>/<model-id>/<tier>
-updatedAt:       2026-12-09T07:45:52Z
+harness:         devin/claude-opus-5-5[1m]/headless   # optional: <harness>/<model-id>/<tier>
+updatedAt:       2026-12-09T15:38:11Z
 ```
 
 ## OPEN FINDINGS
 
 (none — carry cross-ticket findings here; not per-ticket blocks)
+- 2026-12-09 — tooling seam (found in T1): while `drive-build.sh` runs, its lock dir `docs/build/LEDGER.md.drive-lock` sits in the memory root and `check-build-memory.sh` tree mode reports it as a layout violation. Workers validate the committed tree from a clean worktree instead (T1: no violations). The fix belongs in agent-skills (move the lock out of the memory root, or allowlist it), not in this repo; the lock is never removed by a worker.
 
 ## GATE DECISIONS
 
@@ -48,6 +49,9 @@ updatedAt:       2026-12-09T07:45:52Z
      pre-authorization | confirmation | waiver | correction. A decomposition never writes a decision row. -->
 | date | ticket | gate | item | answer (verbatim) | consequence | kind |
 |---|---|---|---|---|---|---|
+| 2026-12-09T07:58:28Z | * | dispatch | worker effort | "Ok, let's start orchestrate-build but the fresh implement-spec devin agents should use Claude Opus 5.5 1M high not xhigh effort. Proceed" (CLI chat) | every ticket worker runs `devin --model claude-opus-5-5-high` (1M); supersedes the xhigh in Decomposition decisions; also the go-ahead for SETUP and headless dispatch with unattended writes (`--yolo`) | correction |
+| 2026-12-09T15:31:18Z | T1 | external | ext:retargeted-false-positive | "Fix the script (Recommended)" (CLI question tool) | fix external-state.sh to accept `<branch>@<sha>` in the BUILD_INDEX base cell (agent-skills PR #20, branch stevenvitali/external-state-base-sha); the loop runs from that fixed clone until #20 merges | decision |
+| 2026-12-09T15:38:11Z | * | external | ext:merge-in-order | "you can merge PR's when they're ready. please do that now and in future and continue" (CLI chat) | the orchestrator merges each chain PR bottom-up into its base with a merge commit once its CI reads pass and it is not the ticket in progress; also covers tooling PRs it opened (agent-skills #20) · expires: GATE-ACCEPT · voided-by: the operator revoking it, or a red/pending CI read on the PR to be merged | pre-authorization |
 
 ## RETURN PASS
 
@@ -65,3 +69,8 @@ updatedAt:       2026-12-09T07:45:52Z
      round sets blockedOn. -->
 
 - 2026-12-09 — ROUND1 round — Ledger created by decompose-spec from `docs/claude-beckon-spec.md` (v1.0, canonical); 13 tickets + GATE-G1 + HUMAN-H1; tail=minimal; plan revisable at run time.
+- 2026-12-09 — SETUP round — worktree `/Users/stevenvitali/claude-beckon-build` on `stevenvitali/claude-beckon` at pinned base `d6c4fed`; baseline: greenfield (no build yet; T1 creates it); no agentic tickets, so no benchmark fixture; worker effort corrected xhigh → high (GATE DECISIONS 2026-12-09T07:58:28Z); autonomy checkpoint; dispatch headless via drive-build.sh (devin, claude-opus-5-5-high, --yolo) · chainTip → stevenvitali/claude-beckon · next → T1 · harness: devin/claude-opus-5-5[1m]/headless
+- 2026-12-09 — T1 done — branch stevenvitali/claude-beckon-t1-scaffold · PR #1 · base stevenvitali/claude-beckon@c6b7193 · Go module + final §9 command tree (stubs), 0/1/2 exit helper, §10 config with defaults→file→env→flags, agent seam types + claude-code registered, platform guard, CI, no-network deps test; ADR-001…004 · **Verify:** gofmt/vet/`go test -race` green (33 tests), 6-target cross build+vet, go1.23.12 run, 6 mutation checks caught; config dump == §10 · **Deferrals:** none · **Deviations:** hook/focus stubs exit 0 per REQ-CL-6 (ADR-002); internal/platform added (ADR-001); ~2.5k counted lines vs 1.6k budget, no compaction · chainTip → stevenvitali/claude-beckon-t1-scaffold · next → T2 · ci: pass #1@0251589 (windows-build 48259549519; lint 48259549519; test (macos-latest) 48259549519; test (ubuntu-latest) 48259549519) · layer: engineered · harness: devin/claude-opus-5-5[1m]/headless
+- 2026-12-09 — T1 blocked — branch stevenvitali/claude-beckon-t1-scaffold · PR #1 · base stevenvitali/claude-beckon · boundary confirm (§2.3 step 5): `external-state.sh` exit 3, `retargeted(#1: stevenvitali/claude-beckon@c6b7193 → stevenvitali/claude-beckon)`. Cause: the T1 worker wrote BUILD_INDEX row 1 (commit 3088e68, line 14) with base cell `stevenvitali/claude-beckon@c6b7193`; the script compares that first word with GitHub's baseRefName. `gh pr view 1` shows base stevenvitali/claude-beckon and nobody moved it, so no external event happened. An in-place fix of the row is refused by `check-build-memory.sh --staged` (BM-HIST-01), so the operator chooses one: (a) authorize a one-line correction of that base cell to `stevenvitali/claude-beckon (c6b7193)`, recorded as a GATE DECISIONS correction row; (b) fix external-state.sh in agent-skills to strip an `@sha` suffix; (c) waive until PR #1 merges. T1 itself is complete: ci: pass #1@3088e68 (all 4 checks), validator tree + range clean · **Deferrals:** none · nextTicket stays T2 · ci: pass #1@3088e68 · layer: engineered · harness: devin/claude-opus-5-5[1m]/headless
+- 2026-12-09 — T1 repair — ci: external — false retargeted(#1) cleared by fixing `external-state.sh` (agent-skills PR #20; operator decision 2026-12-09T15:31:18Z); re-read with the fixed script: `external: clean` (origin/main @d6c4fed ancestor of chainTip @4ac4c0e); PR #1 ci: pass (4 checks) · chainTip → stevenvitali/claude-beckon-t1-scaffold · next → T2 · harness: devin/claude-opus-5-5[1m]/headless
+- 2026-12-09 — T1 gate — operator pre-authorized in-order merges (GATE DECISIONS 2026-12-09T15:38:11Z, ext:merge-in-order, expires GATE-ACCEPT); mergePolicy → AUTO-BOTTOM-UP · chainTip → stevenvitali/claude-beckon-t1-scaffold · next → T2 · harness: devin/claude-opus-5-5[1m]/headless

@@ -5,7 +5,7 @@ originating terminal, when a session needs input, finishes a turn, goes quiescen
 It also shows every session's true state at a glance. It joins the claude-readout / claude-hibernate / claude-as
 family and is published on `SteveVitali/homebrew-tap`.
 
-## Current phase: decomposed into a 13-ticket chain (`docs/tickets/00_MANIFEST.md`); next is `orchestrate-build` SETUP. No product code yet
+## Current phase: building. `orchestrate-build` SETUP done; the chain runs from `docs/build/LEDGER.md` (build worktree `~/claude-beckon-build`)
 
 The repo holds planning memory only, in the `synthesize-spec` / `build-memory` layout:
 
