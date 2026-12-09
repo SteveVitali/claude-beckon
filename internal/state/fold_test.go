@@ -223,3 +223,65 @@ func TestReconcileRoundRobinAndSeed(t *testing.T) {
 		t.Errorf("agents failure not counted: %+v", e.Health)
 	}
 }
+
+// FoldEntry applies an event and leaves its file for the caller: the daemon
+// deletes it only after the snapshot holding it is written (ADR-013).
+func TestFoldEntryLeavesTheFile(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "spool")
+	reg := testRegistry(t, claudecode.New(claudecode.WithHome(t.TempDir())))
+	e := New(Options{})
+	spoolEvent(t, dir, t0, 9, payload(t, "prompt"))
+	spoolEvent(t, dir, t0.Add(time.Second), 9, payload(t, "unsupported"))
+	es, _ := spool.List(dir)
+	cs, d, err := FoldEntry(es[0], reg, e)
+	if err != nil || d != Applied || sequence(cs) != "new:idle working" {
+		t.Fatalf("applied: %v %v %q", d, err, sequence(cs))
+	}
+	if _, err := os.Stat(es[0].Path); err != nil {
+		t.Error("FoldEntry deleted the file")
+	}
+	if _, d, err := FoldEntry(es[1], reg, e); d != Ignored || err == nil {
+		t.Errorf("unsupported: %v %v", d, err)
+	}
+	os.Remove(es[0].Path)
+	if _, d, err := FoldEntry(es[0], reg, e); d != Bad || !os.IsNotExist(err) || e.Health.SpoolBad != 0 {
+		t.Errorf("vanished: %v %v, bad count %d", d, err, e.Health.SpoolBad)
+	}
+	if err := Applied.Finish(es[1]); err != nil {
+		t.Error(err)
+	}
+}
+
+// Restore continues from a snapshot: the sessions as recorded, the health
+// counts, and the parked set; Due names the next timed work.
+func TestRestoreAndDue(t *testing.T) {
+	stop := t0
+	ss := []Session{
+		{Key: "a", State: Done, Provisional: true, StopAt: &stop, Since: t0},
+		{Key: "b", State: Exited, Since: t0.Add(-9 * time.Minute)},
+		{Key: "c", ConfigDir: "/h", SessionID: "s1", Parked: true, State: Idle, Kind: agent.Background},
+		{Key: ""},
+	}
+	e := Restore(Options{}, ss, Health{EventsApplied: 7})
+	if len(e.Sessions()) != 3 || e.Health.EventsApplied != 7 || !e.parked["/h"]["s1"] {
+		t.Fatalf("restored %d sessions, health %+v, parked %v", len(e.Sessions()), e.Health, e.parked)
+	}
+	due, ok := e.Due()
+	if want := t0.Add(DefaultRegistryPoll + time.Second); !ok || !due.Equal(want) {
+		t.Errorf("due %v %v, want %v", due, ok, want)
+	}
+	e.SetRegistryPoll(10 * time.Second)
+	e.SetRegistryPoll(0)
+	if due, _ := e.Due(); !due.Equal(t0.Add(11 * time.Second)) {
+		t.Errorf("due %v: registry_poll 10 s + 1 s after the Stop", due)
+	}
+	if cs := e.Tick(t0.Add(11 * time.Second)); len(cs) != 1 || cs[0].Cause != CauseQuiescent {
+		t.Errorf("tick %+v", cs)
+	}
+	if due, _ := e.Due(); !due.Equal(t0.Add(time.Minute)) {
+		t.Errorf("due %v: the exited session's drop", due)
+	}
+	if _, ok := New(Options{}).Due(); ok {
+		t.Error("an empty engine has work")
+	}
+}

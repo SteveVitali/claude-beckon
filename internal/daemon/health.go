@@ -1,0 +1,126 @@
+package daemon
+
+import (
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"sync"
+	"time"
+
+	"github.com/SteveVitali/claude-beckon/internal/agent"
+	"github.com/SteveVitali/claude-beckon/internal/fileedit"
+	"github.com/SteveVitali/claude-beckon/internal/notify"
+)
+
+// checkHooks is the hook-health check (REQ-AR-9): every resolved settings
+// file of every existing config dir must still hold beckon's handlers. A file
+// that lost them gets one health banner a day (REQ-PO-6), in group
+// beckon.health.
+func (d *Daemon) checkHooks(now time.Time) {
+	d.lastHealth = now
+	if d.opt.Exe == "" {
+		return
+	}
+	for _, f := range MissingHooks(d.opt.Agents, d.opt.Exe) {
+		b := notify.Banner{Title: "claude-beckon", Subtitle: "Hooks missing",
+			Body: "beckon's hooks are gone from " + f + "; run `claude-beckon init`"}
+		d.pol.Health("hooks "+f, b, now)
+	}
+}
+
+// MissingHooks lists the real settings files, of config dirs that exist,
+// that do not hold beckon's handlers for exe (or for another path to the same
+// binary, such as Homebrew's opt link). A file whose hooks are switched off
+// still holds them: doctor reports that, not a health banner.
+func MissingHooks(agents *agent.Registry, exe string) []string {
+	var out []string
+	seen := map[string]bool{}
+	for _, a := range agents.All() {
+		h, ok := a.(agent.HookInstaller)
+		if !ok {
+			continue
+		}
+		dirs, err := h.ConfigDirs()
+		if err != nil {
+			continue
+		}
+		for _, dir := range dirs {
+			if !dir.Exists {
+				continue
+			}
+			f, err := fileedit.Resolve(h.HookFile(dir.Path))
+			if err != nil || seen[f.Real] {
+				continue
+			}
+			seen[f.Real] = true
+			if !hooksPresent(h, f.Real, exe) {
+				out = append(out, f.Real)
+			}
+		}
+	}
+	return out
+}
+
+func hooksPresent(h agent.HookInstaller, file, exe string) bool {
+	src, err := os.ReadFile(file)
+	if err != nil {
+		return false
+	}
+	st, err := h.InspectHooks(src, exe)
+	if err != nil {
+		return false
+	}
+	if !st.Empty() && st.Complete() {
+		return true
+	}
+	for _, other := range st.Others {
+		if sameFile(other, exe) {
+			if o, err := h.InspectHooks(src, other); err == nil && !o.Empty() && o.Complete() {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func sameFile(a, b string) bool {
+	ra, err1 := filepath.EvalSymlinks(a)
+	rb, err2 := filepath.EvalSymlinks(b)
+	return err1 == nil && err2 == nil && ra == rb
+}
+
+// EventsLogName is the daemon's ring of folded events and decisions (§3.2).
+const EventsLogName = "events.log"
+
+// eventsLogMax bounds events.log and its one rotated predecessor together
+// (≤ 5 MB, §3.2).
+const eventsLogMax = 5 << 20
+
+// eventsLog is events.log: one JSON line per change, decision, command or
+// spool disposition, for doctor and bug reports. A full file rotates to
+// events.log.1.
+type eventsLog struct {
+	path string
+	mu   sync.Mutex
+}
+
+func (l *eventsLog) write(now time.Time, kind string, v any) {
+	if l == nil {
+		return
+	}
+	b, err := json.Marshal(map[string]any{"t": now.UTC(), "kind": kind, kind: v})
+	if err != nil {
+		return
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if fi, err := os.Stat(l.path); err == nil && fi.Size()+int64(len(b)) > eventsLogMax/2 {
+		_ = os.Rename(l.path, l.path+".1")
+	}
+	f, err := os.OpenFile(l.path, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600)
+	if err != nil {
+		return
+	}
+	defer f.Close()
+	_, _ = f.Write(append(b, '\n'))
+}

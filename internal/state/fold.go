@@ -41,35 +41,78 @@ func fold(dir string, agents *agent.Registry, e *Engine, consume bool) (FoldStat
 		return st, nil, err
 	}
 	for _, ent := range es {
-		r, err := spool.Read(ent)
+		cs, d, err := FoldEntry(ent, agents, e)
 		if !consume && errors.Is(err, fs.ErrNotExist) {
 			continue
 		}
-		var ev agent.Event
-		if err == nil {
-			ev, err = ToEvent(r, agents)
-		}
-		act := spool.Remove
-		switch {
-		case errors.Is(err, agent.ErrUnsupportedEvent):
-			st.Ignored++
-			e.Health.SpoolIgnored++
-		case err != nil:
-			st.Bad++
-			e.Health.SpoolBad++
-			act = spool.Quarantine
-		default:
-			st.Applied++
-			out = append(out, e.Apply(ev, terminalOf(r))...)
-		}
+		st.count(d)
+		out = append(out, cs...)
 		if !consume {
 			continue
 		}
-		if err := act(ent); err != nil {
+		if err := d.Finish(ent); err != nil {
 			return st, out, err
 		}
 	}
 	return st, out, nil
+}
+
+// Disposition is what became of one spooled event, and so what to do with
+// its file.
+type Disposition int
+
+const (
+	// Applied: the engine folded it; delete the file once the state that
+	// holds it is durable.
+	Applied Disposition = iota
+	// Ignored: the engine has no row for it; delete the file.
+	Ignored
+	// Bad: it cannot be read; move it to spool/bad/ (REQ-AR-6).
+	Bad
+)
+
+// Finish deletes the file of an applied or ignored event and moves a bad one
+// aside, so it is counted once and never retried.
+func (d Disposition) Finish(ent spool.Entry) error {
+	if d == Bad {
+		return spool.Quarantine(ent)
+	}
+	return spool.Remove(ent)
+}
+
+func (st *FoldStats) count(d Disposition) {
+	switch d {
+	case Applied:
+		st.Applied++
+	case Ignored:
+		st.Ignored++
+	default:
+		st.Bad++
+	}
+}
+
+// FoldEntry reads one spooled event and applies it, leaving its file alone:
+// the caller finishes it. The daemon deletes applied files only after the
+// snapshot that holds their effect is written (ADR-013), so a crash between
+// the two loses nothing. The error is the reason for Bad or Ignored; a file
+// that vanished reads as Bad with fs.ErrNotExist.
+func FoldEntry(ent spool.Entry, agents *agent.Registry, e *Engine) ([]Change, Disposition, error) {
+	r, err := spool.Read(ent)
+	var ev agent.Event
+	if err == nil {
+		ev, err = ToEvent(r, agents)
+	}
+	switch {
+	case errors.Is(err, agent.ErrUnsupportedEvent):
+		e.Health.SpoolIgnored++
+		return nil, Ignored, err
+	case err != nil:
+		if !errors.Is(err, fs.ErrNotExist) {
+			e.Health.SpoolBad++
+		}
+		return nil, Bad, err
+	}
+	return e.Apply(ev, terminalOf(r)), Applied, nil
 }
 
 // ToEvent turns a spool record into an event through the adapter that wrote

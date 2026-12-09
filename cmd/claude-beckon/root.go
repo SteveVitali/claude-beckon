@@ -1,16 +1,21 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"io"
 	"os"
+	"os/exec"
 	"runtime"
+	"syscall"
 	"time"
 
 	"github.com/spf13/cobra"
 
 	"github.com/SteveVitali/claude-beckon/internal/agent"
 	"github.com/SteveVitali/claude-beckon/internal/agent/claudecode"
+	"github.com/SteveVitali/claude-beckon/internal/daemon"
+	"github.com/SteveVitali/claude-beckon/internal/notify"
 	"github.com/SteveVitali/claude-beckon/internal/paths"
 	"github.com/SteveVitali/claude-beckon/internal/platform"
 	"github.com/SteveVitali/claude-beckon/internal/spool"
@@ -48,6 +53,16 @@ type globals struct {
 	// the readers (status); nil means time.Now and proc.Alive.
 	now   func() time.Time
 	alive func(pid int, start time.Time) bool
+	// launchctl runs launchctl and uid is the user launchd serves; only
+	// osGlobals sets launchctl, so a test can never touch launchd.
+	launchctl daemon.Launchctl
+	uid       int
+	// notifier is the daemon's delivery adapter (nil: none until T7),
+	// daemonCtx ends `daemon run` (nil: SIGINT/SIGTERM), and signal asks a
+	// daemon run by hand to stop (nil: refused).
+	notifier  notify.Notifier
+	daemonCtx context.Context
+	signal    func(pid int) error
 	// ran is set once cobra has parsed flags and arguments and is about to
 	// run a command; an error before that point is a usage error.
 	ran bool
@@ -55,7 +70,18 @@ type globals struct {
 
 func osGlobals() *globals {
 	home, _ := os.UserHomeDir()
-	return &globals{env: paths.OSEnv, home: home, goos: runtime.GOOS}
+	return &globals{env: paths.OSEnv, home: home, goos: runtime.GOOS, uid: os.Getuid(),
+		launchctl: func(args ...string) ([]byte, error) {
+			return exec.Command("/bin/launchctl", args...).CombinedOutput()
+		},
+		signal: func(pid int) error {
+			p, err := os.FindProcess(pid)
+			if err != nil {
+				return err
+			}
+			return p.Signal(syscall.SIGTERM)
+		},
+	}
 }
 
 // defaultAgents is the agent registry this build ships: Claude Code only
@@ -103,7 +129,7 @@ func newRootCmd(g *globals) *cobra.Command {
 		"print without colour (NO_COLOR in the environment does the same)")
 	root.AddCommand(newInitCmds(g)...)
 	root.AddCommand(stubCommands()...)
-	root.AddCommand(newStatusCmd(g), newConfigCmd(g), newVersionCmd(), newHookCmd(g))
+	root.AddCommand(newStatusCmd(g), newDaemonCmd(g), newConfigCmd(g), newVersionCmd(), newHookCmd(g))
 	return root
 }
 

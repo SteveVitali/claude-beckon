@@ -16,6 +16,7 @@ import (
 	"path/filepath"
 	"time"
 
+	"github.com/SteveVitali/claude-beckon/internal/policy"
 	"github.com/SteveVitali/claude-beckon/internal/state"
 )
 
@@ -51,6 +52,13 @@ type Snapshot struct {
 	Daemon   Daemon          `json:"daemon"`
 	Sources  state.Health    `json:"sources"`
 	Sessions []state.Session `json:"sessions"`
+	// Policy is the policy's durable state: the banner each session shows
+	// (§3.2's banner record) and the health banners' last days (ADR-013).
+	Policy *policy.Snapshot `json:"policy,omitempty"`
+	// Applied names the spool files whose effect this snapshot holds and
+	// that the daemon deletes next; a daemon that restarts deletes them
+	// before replaying the spool, so none applies twice (ADR-013).
+	Applied []string `json:"applied,omitempty"`
 }
 
 // Daemon identifies the writer.
@@ -58,6 +66,14 @@ type Daemon struct {
 	PID       int       `json:"pid"`
 	Version   string    `json:"version"`
 	Heartbeat time.Time `json:"heartbeat"`
+	// Service is the launchd label that started the daemon, empty when run
+	// by hand (REQ-F-9).
+	Service string `json:"service,omitempty"`
+	// Config is the config file the daemon runs with; ConfigError says why
+	// its last reload was refused and the last good configuration kept
+	// (REQ-CF-3), for doctor.
+	Config      string `json:"config,omitempty"`
+	ConfigError string `json:"config_error,omitempty"`
 }
 
 // ErrSchema is Read's error for a snapshot of another major version.
@@ -75,6 +91,11 @@ func Write(path string, s *Snapshot) error {
 	if err != nil {
 		return err
 	}
+	return writeAtomic(path, b)
+}
+
+// writeAtomic replaces path with b through a temp file and a rename.
+func writeAtomic(path string, b []byte) error {
 	dir := filepath.Dir(path)
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return err

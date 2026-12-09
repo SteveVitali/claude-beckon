@@ -86,8 +86,7 @@ func TestSection9Flags(t *testing.T) {
 }
 
 var stubs = [][]string{{"doctor"}, {"watch"}, {"mute", "s"},
-	{"unmute", "s"}, {"snooze", "s"}, {"notify", "--test"}, {"menubar", "install"}, {"menubar", "uninstall"},
-	{"daemon", "run"}, {"daemon", "start"}, {"daemon", "stop"}, {"daemon", "status"}}
+	{"unmute", "s"}, {"snooze", "s"}, {"notify", "--test"}, {"menubar", "install"}, {"menubar", "uninstall"}}
 
 func TestUnimplementedCommandsExit2(t *testing.T) {
 	for _, args := range stubs {
