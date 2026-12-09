@@ -10,3 +10,6 @@ One row per ADR, numeric order. Regenerate with `build-memory adr-index`
 | [ADR-002](ADR-002-exit-codes-and-always-zero-commands.md) | Exit-code helper, and hook/focus stubs exit 0 | T1 | Accepted |
 | [ADR-003](ADR-003-configuration-layering.md) | Configuration layering and validation | T1 | Accepted |
 | [ADR-004](ADR-004-agent-seam-types.md) | Agent seam — the normalized Event and Observation types | T1 | Accepted |
+| [ADR-005](ADR-005-spool-record-schema-and-hook-pipeline.md) | Spool record schema and the hook pipeline | T2 | Accepted |
+| [ADR-006](ADR-006-proc-api-and-x-sys.md) | The internal/proc API and the golang.org/x/sys dependency | T2 | Accepted |
+| [ADR-007](ADR-007-trace-capture-tool.md) | The trace-capture tool | T2 | Accepted |

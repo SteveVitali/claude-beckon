@@ -34,6 +34,16 @@ jobs:
         run: go test -race ./...
       - name: No network at runtime (REQ-F-4), gated by name
         run: go test -run 'TestNoNetworkAccess' -v ./cmd/claude-beckon/
+      # REQ-A-24 / REQ-TS-4, the hook gate: in-process p99 <= 10 ms and the
+      # never-fail matrix inside 50 ms, timed without the race detector; then
+      # fuzzed stdin.
+      - name: Hook gate
+        env:
+          BECKON_HOOK_GATE: '1'
+        run: |
+          go test -p 1 -count=1 -v -run 'TestHookGate|TestHookNeverFails|TestRunEndsByTheDeadline' ./internal/hook/ ./cmd/claude-beckon/
+          go test -run '^$' -fuzz '^FuzzRun$' -fuzztime 10s ./internal/hook/
+          go test -run '^$' -fuzz '^FuzzTrimPayload$' -fuzztime 10s ./internal/agent/claudecode/
 
   # REQ-PL-3 / REQ-TS-8: Windows builds; it is not a test target.
   windows-build:

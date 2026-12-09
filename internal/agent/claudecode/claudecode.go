@@ -2,12 +2,13 @@
 // package that reads Claude Code's payload and registry field names; everything
 // it returns is in the agent package's normalized vocabulary (REQ-AG-2).
 //
-// This build registers the adapter; its methods are filled in by T2 (hook
-// parsing), T3 (config dirs and hooks) and T4 (session polling).
+// T2 fills in the hook side (CaptureHook); T3 adds config dirs and hooks and
+// T4 event parsing and session polling.
 package claudecode
 
 import (
 	"io"
+	"os"
 
 	"github.com/SteveVitali/claude-beckon/internal/agent"
 	"github.com/SteveVitali/claude-beckon/internal/paths"
@@ -16,13 +17,33 @@ import (
 // ID is the adapter id.
 const ID = "claude-code"
 
-// Adapter implements agent.Agent for Claude Code.
-type Adapter struct{}
+// Adapter implements agent.Agent and agent.HookCapturer for Claude Code.
+type Adapter struct {
+	// home is the user's home directory, for the default config dir; empty
+	// means os.UserHomeDir at the time of use.
+	home string
+}
 
-var _ agent.Agent = (*Adapter)(nil)
+var (
+	_ agent.Agent        = (*Adapter)(nil)
+	_ agent.HookCapturer = (*Adapter)(nil)
+)
+
+// Option configures an Adapter.
+type Option func(*Adapter)
+
+// WithHome sets the home directory the default config dir is under, so tests
+// never read the developer's own.
+func WithHome(home string) Option { return func(a *Adapter) { a.home = home } }
 
 // New returns the Claude Code adapter.
-func New() *Adapter { return &Adapter{} }
+func New(opts ...Option) *Adapter {
+	a := &Adapter{}
+	for _, o := range opts {
+		o(a)
+	}
+	return a
+}
 
 func (*Adapter) ID() string { return ID }
 
@@ -44,4 +65,12 @@ func (*Adapter) PollSessions(string) ([]agent.Observation, error) {
 
 func (*Adapter) AttachCommand(agent.SessionRef) ([]string, error) {
 	return nil, agent.ErrNotImplemented
+}
+
+func (a *Adapter) homeDir() string {
+	if a.home != "" {
+		return a.home
+	}
+	h, _ := os.UserHomeDir()
+	return h
 }
