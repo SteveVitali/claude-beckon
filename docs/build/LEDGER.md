@@ -16,8 +16,8 @@
 
 ```
 projectStatus:   IN_PROGRESS   # NOT_STARTED | IN_PROGRESS | BLOCKED | PAUSED | DONE
-nextTicket:      T4
-lastCompleted:   T3
+nextTicket:      T5
+lastCompleted:   T4
 blockedOn:       (nothing)
 pauseRequested:  false
 returnPass:      (none)             # comma-separated ticket ids only
@@ -28,19 +28,20 @@ dispatchTarget:  headless · worker=devin/claude-opus-5-5[1m]/high · window=1M 
 buildWorktree:   /Users/stevenvitali/claude-beckon-build
 buildBranchBase: stevenvitali/claude-beckon
 pinnedBaseSha:   d6c4fed9045ee281d5e7567c479b91ef1f73368d
-chainTip:        stevenvitali/claude-beckon-t3-init-hooks
+chainTip:        stevenvitali/claude-beckon-t4-state-engine
 benchmarkSet:    N/A
 autonomy:        checkpoint
 mergePolicy:     AUTO-BOTTOM-UP           # NONE | OPERATOR | AUTO-BOTTOM-UP
 round:           1
 harness:         devin/claude-opus-5-5[1m]/headless   # optional: <harness>/<model-id>/<tier>
-updatedAt:       2026-12-09T17:19:28Z
+updatedAt:       2026-12-09T18:18:15Z
 ```
 
 ## OPEN FINDINGS
 
 (none — carry cross-ticket findings here; not per-ticket blocks)
 - 2026-12-09 — tooling seam (found in T1): while `drive-build.sh` runs, its lock dir `docs/build/LEDGER.md.drive-lock` sits in the memory root and `check-build-memory.sh` tree mode reports it as a layout violation. Workers validate the committed tree from a clean worktree instead (T1: no violations). The fix belongs in agent-skills (move the lock out of the memory root, or allowlist it), not in this repo; the lock is never removed by a worker.
+- 2026-12-09 — tooling seam (found in T4): `internal/hook` TestRunEndsByTheDeadline (T2) is timing-flaky: it allows 50 ms around a 40 ms deadline, and a busy runner overshoots (PR #5 macOS run 48369170858: 51.07 ms, green on re-run; locally 1 in 120 at 86 ms under load). T4 did not touch internal/hook. A fix belongs in its own ticket (an insert, or with T9's degraded-mode hook work), never a relaxed budget inside an unrelated ticket.
 
 ## GATE DECISIONS
 
@@ -76,3 +77,4 @@ updatedAt:       2026-12-09T17:19:28Z
 - 2026-12-09 — T1 gate — operator pre-authorized in-order merges (GATE DECISIONS 2026-12-09T15:38:11Z, ext:merge-in-order, expires GATE-ACCEPT); mergePolicy → AUTO-BOTTOM-UP · chainTip → stevenvitali/claude-beckon-t1-scaffold · next → T2 · harness: devin/claude-opus-5-5[1m]/headless
 - 2026-12-09 — T2 done — branch stevenvitali/claude-beckon-t2-hook-spool · PR #3 · base stevenvitali/claude-beckon-t1-scaffold@42b5d9c · `hook` hot path (≤4 MiB stdin, 40 ms deadline, silent, exit 0), allowlisted enrichment + payload trim via claudecode.CaptureHook, internal/proc (sysctl, /proc), spool schema + reader API, CI hook gate, tools/trace-capture; ADR-005…007 · **Verify:** go test + -race green (73 tests), 6-target build+vet, Linux go1.23 container, all 95 trace payloads replayed, never-fail matrix (14 cases), strict gate p99 macOS 0.50 ms / Linux 0.83 ms in CI, 12 mutations caught, fuzz clean · **Deferrals:** opened D-T2-1 (H → T4); closed none · **Deviations:** internal/hook package + optional agent.HookCapturer (ADR-005); x/sys v0.35.0 for the go 1.23 floor (ADR-006); trim extends to prompt/tool_response (ADR-005); ~2.9k counted lines vs 1.4k budget, no compaction · external: PR #3 merged by SteveVitali 2026-12-09T16:30:38Z before this closeout (pre-auth excludes the ticket in progress; head = CI-green ee7cb11) · chainTip → stevenvitali/claude-beckon-t2-hook-spool · next → T3 · ci: pass #3@ee7cb11 (test (macos-latest) 48346228546; test (ubuntu-latest) 48346228546; windows-build 48346228546; lint 48346228546) · layer: fixture-verified · harness: devin/claude-opus-5-5[1m]/headless
 - 2026-12-09 — T3 done — branch stevenvitali/claude-beckon-t3-init-hooks · PR #4 · base stevenvitali/claude-beckon-t2-hook-spool@7b4757a (PR base main) · `init [--dry-run] [--force] [--uninstall]` / `uninstall [--dry-run]` for hooks: config-dir discovery (REQ-F-3, claude-as aware), settings.json resolved to the real file + de-duplicated, backup once, splice-only edit of the 12 REQ-CL-1 handlers (exact path + ["hook"]), uninstall prints cp/rm lines; internal/fileedit, agent.HookInstaller, the doctor step framework; ADR-008, ADR-009 · **Verify:** go test + -race green (113 tests, 43 new incl. a fuzz target), 6-target build+vet, go1.23.12 + Linux golang:1.23 container (non-root), FuzzEditHooks 246k execs clean, 20/21 mutations caught (survivor: the read-back guard call site; guard tested directly), real-binary smoke in a scratch HOME (init+uninstall byte-identical) · **Deferrals:** none opened; none closed (D-T2-1 stays with T4) · **Deviations:** internal/fileedit outside ADR-001 (ADR-009); optional HookInstaller seam (ADR-008); uninstall gains --dry-run; empty hooks/event left by removal is dropped (meaning-identical); ~1.7k counted non-test + ~1.5k test lines vs 1.1k budget, no compaction · external: expected chain-merged(T1,T2); PR #4 carries T2 closeout commits 61f1dd7, 7b4757a · chainTip → stevenvitali/claude-beckon-t3-init-hooks · next → T4 · ci: pass #4@5615271 (test (macos-latest) 48356375588; test (ubuntu-latest) 48356375588; windows-build 48356375588; lint 48356375588; macOS job re-run after a runner-less cancel) · layer: engineered · harness: devin/claude-opus-5-5[1m]/headless
+- 2026-12-09 — T4 done — branch stevenvitali/claude-beckon-t4-state-engine · PR #5 · base stevenvitali/claude-beckon-t3-init-hooks@23f93df (PR base main) · pure state engine (internal/state: vocabulary, Apply/Observe/Reconcile/CheckLiveness/Seen/Tick, Fold, Sources), claudecode ParseHookEvent + registry poller (mtime, tolerant, procStart UTC) + `agents --json` lister, internal/store state.json schema 1; ADR-010, ADR-011 · **Verify:** go test -race green, 6-target build+vet, go1.23.12 green, golden replay 15/15 fixtures (I5, I7, /clear asserts), 24/24 mutations caught, live read-only registry (21/21 starts match) + agents --json checks; 5 new real fixtures (§15.1 #3 #4 #7 #8 #11 #12) · **Deferrals:** opened D-T4-1…6 (V: interactive/inaccessible §15.1 fixtures → T9), D-T4-7 (H: golden banners → T6); closed D-T2-1 · **Deviations:** procStart is UTC (live check); fixed T2 truncText invalid-UTF-8 overrun found by CI fuzz; ~2.1k non-test + 2.0k test lines vs 2.6k budget, no compaction · external: PR #4 merged by SteveVitali 2026-12-09T17:19:38Z (GitHub); this PR carries T3 closeout 378f004, 23f93df · chainTip → stevenvitali/claude-beckon-t4-state-engine · next → T5 · ci: pass #5@43cd91f (test (macos-latest) 48369170858; test (ubuntu-latest) 48369170858; windows-build 48369170858; lint 48369170858); macOS job re-run after a timing flake (OPEN FINDINGS) · layer: fixture-verified · harness: devin/claude-opus-5-5[1m]/headless
