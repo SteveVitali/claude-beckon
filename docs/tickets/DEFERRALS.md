@@ -38,3 +38,4 @@ Pre-existing normalized debt is tracked in `docs/build/BACKLOG.csv`; a row here 
 
 | id | item | why deferred | unblocked by | how to verify | proxy now | status |
 |---|---|---|---|---|---|---|
+| D-T2-1 (H) | `tools/trace-capture run` + `sample` against a real Claude Code session (REQ-TS-6) | T2 is offline-only (Live stage); the runner was driven end to end with a stand-in `claude` that fires hooks from the generated settings file, never a real session | T4 (deliverable 7 records §15.1 fixtures with the tool) | T4 records one headless scenario with `trace-capture run` + `sample` in the sandbox, sanitises it, and the fixture passes `TestCommittedFixturesAreClean` and replays through `TestHookReplaysEveryTrace` | stand-in run (run ledger T2 E5); unit tests for settings shape, sandbox guard, sampler change log, capture env allowlist, sanitiser | OPEN |

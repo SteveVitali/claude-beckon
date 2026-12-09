@@ -5,6 +5,7 @@ import (
 	"io"
 	"os"
 	"runtime"
+	"time"
 
 	"github.com/spf13/cobra"
 
@@ -12,6 +13,7 @@ import (
 	"github.com/SteveVitali/claude-beckon/internal/agent/claudecode"
 	"github.com/SteveVitali/claude-beckon/internal/paths"
 	"github.com/SteveVitali/claude-beckon/internal/platform"
+	"github.com/SteveVitali/claude-beckon/internal/spool"
 )
 
 // Command annotations the root acts on.
@@ -34,6 +36,11 @@ type globals struct {
 	env  paths.Env
 	home string
 	goos string
+	// spoolWrite replaces spool.Write in tests that simulate a full disk, and
+	// hookDeadline lifts the hook's deadline in tests that check content,
+	// not timing (zero means hook.Deadline).
+	spoolWrite   func(dir string, r *spool.Record, pid int) (string, error)
+	hookDeadline time.Duration
 	// ran is set once cobra has parsed flags and arguments and is about to
 	// run a command; an error before that point is a usage error.
 	ran bool
@@ -85,7 +92,7 @@ func newRootCmd(g *globals) *cobra.Command {
 	root.PersistentFlags().BoolVar(&g.noColor, "no-color", false,
 		"print without colour (NO_COLOR in the environment does the same)")
 	root.AddCommand(stubCommands()...)
-	root.AddCommand(newConfigCmd(g), newVersionCmd())
+	root.AddCommand(newConfigCmd(g), newVersionCmd(), newHookCmd(g))
 	return root
 }
 

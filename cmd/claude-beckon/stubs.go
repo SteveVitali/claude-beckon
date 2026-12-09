@@ -5,7 +5,8 @@ import "github.com/spf13/cobra"
 // stubCommands registers every §9 command whose behaviour a later ticket
 // owns, with its documented flags, so the command tree is final and later
 // tickets fill in RunE without restructuring it. Until then a stub exits 2
-// (REQ-CL-5) — except hook and focus, which always exit 0 (REQ-CL-6).
+// (REQ-CL-5) — except focus, which always exits 0 (REQ-CL-6). The hook is
+// real (hook.go).
 func stubCommands() []*cobra.Command {
 	initCmd := stub("init", "Install beckon's hooks, the daemon service and the notifier bootstrap", native)
 	initCmd.Flags().Bool("dry-run", false, "print what would change and change nothing")
@@ -56,19 +57,8 @@ func stubCommands() []*cobra.Command {
 		stub("status", "Report whether the daemon is running"),
 	)
 
-	hook := &cobra.Command{
-		Use:                "hook",
-		Short:              "Receive one hook event from Claude Code",
-		Hidden:             true,
-		DisableFlagParsing: true,
-		Annotations:        map[string]string{annotAlwaysZero: "true", annotSilent: "true", annotNative: "true"},
-		// Never harms a session: no output, exit 0, whatever it is given
-		// (invariant 1). The hot path lands in T2.
-		RunE: func(*cobra.Command, []string) error { return nil },
-	}
-
 	return []*cobra.Command{initCmd, uninstall, doctor, status, watch, focus, mute, unmute, snooze,
-		notify, menubar, daemon, hook}
+		notify, menubar, daemon}
 }
 
 type stubOpt func(*cobra.Command)
