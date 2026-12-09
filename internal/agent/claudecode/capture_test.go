@@ -217,3 +217,18 @@ func FuzzTrimPayload(f *testing.F) {
 		}
 	})
 }
+
+// A short raw string of invalid UTF-8 decodes to U+FFFD per byte, three bytes
+// each: 400 raw bytes decode to 1200, past REQ-CL-3's 1 KB (found by
+// FuzzTrimPayload on T4's corpus; seed testdata/fuzz/FuzzTrimPayload/9d382f1c21cd9d40).
+func TestTrimPayloadInvalidUTF8(t *testing.T) {
+	in := []byte(`{"prompt":"` + strings.Repeat("\x9d", 400) + `"}`)
+	out, err := TrimPayload(in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var m map[string]string
+	if err := json.Unmarshal(out, &m); err != nil || len(m["prompt"]) > MaxText {
+		t.Errorf("prompt %d bytes (%v)", len(m["prompt"]), err)
+	}
+}
