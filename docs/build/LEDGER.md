@@ -18,7 +18,7 @@
 projectStatus:   BLOCKED       # NOT_STARTED | IN_PROGRESS | BLOCKED | PAUSED | DONE
 nextTicket:      T2
 lastCompleted:   T1
-blockedOn:       external — retargeted(PR 1) is a false positive: T1 BUILD_INDEX base cell stevenvitali/claude-beckon@c6b7193 vs GitHub base stevenvitali/claude-beckon (never moved); append-only row, operator picks the fix (PHASE LOG T1 blocked)   # REAL blocks only; a pending gate is a RETURN PASS row
+blockedOn:       external — retargeted(PR 1) false positive: BUILD_INDEX T1 base cell carries @c6b7193; PR base never moved; operator picks the fix (PHASE LOG T1 blocked)
 pauseRequested:  false
 returnPass:      (none)             # comma-separated ticket ids only
 manifest:        docs/tickets/00_MANIFEST.md
