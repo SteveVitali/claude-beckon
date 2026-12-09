@@ -15,8 +15,8 @@
 ## CURRENT STATE
 
 ```
-projectStatus:   NOT_STARTED        # NOT_STARTED | IN_PROGRESS | BLOCKED | PAUSED | DONE
-nextTicket:      SETUP
+projectStatus:   IN_PROGRESS   # NOT_STARTED | IN_PROGRESS | BLOCKED | PAUSED | DONE
+nextTicket:      T1
 lastCompleted:   (none)
 blockedOn:       (nothing)          # REAL blocks only; a pending gate is a RETURN PASS row
 pauseRequested:  false
@@ -24,17 +24,17 @@ returnPass:      (none)             # comma-separated ticket ids only
 manifest:        docs/tickets/00_MANIFEST.md
 canonicalSpec:   docs/claude-beckon-spec.md
 memoryRoot:      docs/build
-dispatchTarget:  headless · worker=devin/claude-opus-5-5[1m]/xhigh · window=1M · confirmed
-buildWorktree:   (set at SETUP)
-buildBranchBase: (set at SETUP)
-pinnedBaseSha:   (set at SETUP)
-chainTip:        (set at SETUP; advances per completed chained ticket)
+dispatchTarget:  headless · worker=devin/claude-opus-5-5[1m]/high · window=1M · confirmed
+buildWorktree:   /Users/stevenvitali/claude-beckon-build
+buildBranchBase: stevenvitali/claude-beckon
+pinnedBaseSha:   d6c4fed9045ee281d5e7567c479b91ef1f73368d
+chainTip:        stevenvitali/claude-beckon
 benchmarkSet:    N/A
-autonomy:        (set by orchestrate-build)
+autonomy:        checkpoint
 mergePolicy:     OPERATOR           # NONE | OPERATOR | AUTO-BOTTOM-UP
 round:           1
-harness:         (set by the driving session)   # optional: <harness>/<model-id>/<tier>
-updatedAt:       2026-12-09T07:45:52Z
+harness:         devin/claude-opus-5-5[1m]/headless   # optional: <harness>/<model-id>/<tier>
+updatedAt:       2026-12-09T07:58:28Z
 ```
 
 ## OPEN FINDINGS
@@ -48,6 +48,7 @@ updatedAt:       2026-12-09T07:45:52Z
      pre-authorization | confirmation | waiver | correction. A decomposition never writes a decision row. -->
 | date | ticket | gate | item | answer (verbatim) | consequence | kind |
 |---|---|---|---|---|---|---|
+| 2026-12-09T07:58:28Z | * | dispatch | worker effort | "Ok, let's start orchestrate-build but the fresh implement-spec devin agents should use Claude Opus 5.5 1M high not xhigh effort. Proceed" (CLI chat) | every ticket worker runs `devin --model claude-opus-5-5-high` (1M); supersedes the xhigh in Decomposition decisions; also the go-ahead for SETUP and headless dispatch with unattended writes (`--yolo`) | correction |
 
 ## RETURN PASS
 
@@ -65,3 +66,4 @@ updatedAt:       2026-12-09T07:45:52Z
      round sets blockedOn. -->
 
 - 2026-12-09 — ROUND1 round — Ledger created by decompose-spec from `docs/claude-beckon-spec.md` (v1.0, canonical); 13 tickets + GATE-G1 + HUMAN-H1; tail=minimal; plan revisable at run time.
+- 2026-12-09 — SETUP round — worktree `/Users/stevenvitali/claude-beckon-build` on `stevenvitali/claude-beckon` at pinned base `d6c4fed`; baseline: greenfield (no build yet; T1 creates it); no agentic tickets, so no benchmark fixture; worker effort corrected xhigh → high (GATE DECISIONS 2026-12-09T07:58:28Z); autonomy checkpoint; dispatch headless via drive-build.sh (devin, claude-opus-5-5-high, --yolo) · chainTip → stevenvitali/claude-beckon · next → T1 · harness: devin/claude-opus-5-5[1m]/headless
