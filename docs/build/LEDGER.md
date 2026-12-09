@@ -16,8 +16,8 @@
 
 ```
 projectStatus:   IN_PROGRESS   # NOT_STARTED | IN_PROGRESS | BLOCKED | PAUSED | DONE
-nextTicket:      T1
-lastCompleted:   (none)
+nextTicket:      T2
+lastCompleted:   T1
 blockedOn:       (nothing)          # REAL blocks only; a pending gate is a RETURN PASS row
 pauseRequested:  false
 returnPass:      (none)             # comma-separated ticket ids only
@@ -28,18 +28,19 @@ dispatchTarget:  headless · worker=devin/claude-opus-5-5[1m]/high · window=1M 
 buildWorktree:   /Users/stevenvitali/claude-beckon-build
 buildBranchBase: stevenvitali/claude-beckon
 pinnedBaseSha:   d6c4fed9045ee281d5e7567c479b91ef1f73368d
-chainTip:        stevenvitali/claude-beckon
+chainTip:        stevenvitali/claude-beckon-t1-scaffold
 benchmarkSet:    N/A
 autonomy:        checkpoint
 mergePolicy:     OPERATOR           # NONE | OPERATOR | AUTO-BOTTOM-UP
 round:           1
 harness:         devin/claude-opus-5-5[1m]/headless   # optional: <harness>/<model-id>/<tier>
-updatedAt:       2026-12-09T07:58:28Z
+updatedAt:       2026-12-09T08:21:36Z
 ```
 
 ## OPEN FINDINGS
 
 (none — carry cross-ticket findings here; not per-ticket blocks)
+- 2026-12-09 — tooling seam (found in T1): while `drive-build.sh` runs, its lock dir `docs/build/LEDGER.md.drive-lock` sits in the memory root and `check-build-memory.sh` tree mode reports it as a layout violation. Workers validate the committed tree from a clean worktree instead (T1: no violations). The fix belongs in agent-skills (move the lock out of the memory root, or allowlist it), not in this repo; the lock is never removed by a worker.
 
 ## GATE DECISIONS
 
@@ -67,3 +68,4 @@ updatedAt:       2026-12-09T07:58:28Z
 
 - 2026-12-09 — ROUND1 round — Ledger created by decompose-spec from `docs/claude-beckon-spec.md` (v1.0, canonical); 13 tickets + GATE-G1 + HUMAN-H1; tail=minimal; plan revisable at run time.
 - 2026-12-09 — SETUP round — worktree `/Users/stevenvitali/claude-beckon-build` on `stevenvitali/claude-beckon` at pinned base `d6c4fed`; baseline: greenfield (no build yet; T1 creates it); no agentic tickets, so no benchmark fixture; worker effort corrected xhigh → high (GATE DECISIONS 2026-12-09T07:58:28Z); autonomy checkpoint; dispatch headless via drive-build.sh (devin, claude-opus-5-5-high, --yolo) · chainTip → stevenvitali/claude-beckon · next → T1 · harness: devin/claude-opus-5-5[1m]/headless
+- 2026-12-09 — T1 done — branch stevenvitali/claude-beckon-t1-scaffold · PR #1 · base stevenvitali/claude-beckon@c6b7193 · Go module + final §9 command tree (stubs), 0/1/2 exit helper, §10 config with defaults→file→env→flags, agent seam types + claude-code registered, platform guard, CI, no-network deps test; ADR-001…004 · **Verify:** gofmt/vet/`go test -race` green (33 tests), 6-target cross build+vet, go1.23.12 run, 6 mutation checks caught; config dump == §10 · **Deferrals:** none · **Deviations:** hook/focus stubs exit 0 per REQ-CL-6 (ADR-002); internal/platform added (ADR-001); ~2.5k counted lines vs 1.6k budget, no compaction · chainTip → stevenvitali/claude-beckon-t1-scaffold · next → T2 · ci: pass #1@0251589 (windows-build 48259549519; lint 48259549519; test (macos-latest) 48259549519; test (ubuntu-latest) 48259549519) · layer: engineered · harness: devin/claude-opus-5-5[1m]/headless
