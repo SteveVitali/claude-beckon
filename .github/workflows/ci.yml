@@ -1,0 +1,82 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  # REQ-TS-8: macOS and Linux are blocking. The deps no-network test
+  # (REQ-F-4) runs inside `go test`.
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          check-latest: true
+      - name: Vet
+        run: go vet ./...
+      # One static binary (REQ-AR-1): no cgo, no local paths.
+      - name: Build
+        env:
+          CGO_ENABLED: '0'
+        run: go build -trimpath ./...
+      - name: Test
+        run: go test -race ./...
+      - name: No network at runtime (REQ-F-4), gated by name
+        run: go test -run 'TestNoNetworkAccess' -v ./cmd/claude-beckon/
+
+  # REQ-PL-3 / REQ-TS-8: Windows builds; it is not a test target.
+  windows-build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          check-latest: true
+      - name: Build
+        env:
+          CGO_ENABLED: '0'
+        run: go build -trimpath ./...
+      - name: Vet
+        run: go vet ./...
+
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          check-latest: true
+      - name: gofmt
+        run: |
+          unformatted="$(gofmt -l .)"
+          if [ -n "$unformatted" ]; then
+            echo "these files are not gofmt-clean:"
+            echo "$unformatted"
+            exit 1
+          fi
+      - name: go.mod is tidy
+        run: |
+          go mod tidy
+          git diff --exit-code -- go.mod go.sum
+      - name: Cross-compile every target
+        env:
+          CGO_ENABLED: '0'
+        run: |
+          for target in darwin/amd64 darwin/arm64 linux/amd64 linux/arm64 windows/amd64 windows/arm64; do
+            echo "==> $target"
+            GOOS="${target%/*}" GOARCH="${target#*/}" go build -trimpath ./...
+            GOOS="${target%/*}" GOARCH="${target#*/}" go vet ./...
+          done
