@@ -289,7 +289,7 @@ func (e *Engine) reset(s *Session) {
 	s.closeTurn()
 	s.Episode, s.Tasks, s.Scheduled, s.Subagents = nil, nil, false, nil
 	s.Provisional, s.StopAt, s.BusyAfterStop = false, nil, false
-	s.Threads = nil
+	s.Threads, s.LastEpisode = nil, 0
 }
 
 func (e *Engine) prompt(s *Session, ev agent.Event, c *changes) {
@@ -306,7 +306,7 @@ func (e *Engine) prompt(s *Session, ev agent.Event, c *changes) {
 		c.emit(s, Working, at, CauseTurn, true)
 		return
 	}
-	s.Episode = &Episode{Start: at, Turns: 1}
+	s.Episode, s.LastEpisode = &Episode{Start: at, Turns: 1}, 0
 	s.Turn = &Turn{ID: ev.Turn, Start: at, Origin: agent.OriginUser}
 	s.Seen = true
 	c.emit(s, Working, at, CausePrompt, true)
@@ -412,6 +412,7 @@ func (e *Engine) confirm(s *Session, at time.Time, c *changes) {
 	ch := Change{Key: s.Key, At: at, From: Done, To: Done, Cause: CauseQuiescent}
 	if s.Episode != nil && s.StopAt != nil {
 		ch.Episode, ch.AfterBackground = s.StopAt.Sub(s.Episode.Start), s.Episode.Background
+		s.LastEpisode = ch.Episode
 	}
 	s.Provisional, s.BusyAfterStop, s.Episode = false, false, nil
 	*c = append(*c, ch)

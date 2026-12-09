@@ -135,6 +135,14 @@ type replayed struct {
 	engine  *Engine
 	t0      time.Time
 	configs []string
+	// snaps are the sessions, as state.json holds them, after every step
+	// that changed something (export_test.go).
+	snaps []snap
+}
+
+type snap struct {
+	at       time.Time
+	sessions []byte
 }
 
 func readJSONL(t *testing.T, path string) [][]byte {
@@ -241,6 +249,13 @@ func replay(t *testing.T, dir string) replayed {
 	starts := map[int]time.Time{}
 	var r replayed
 	record := func(cs []Change) {
+		if len(cs) > 0 {
+			b, err := json.Marshal(e.Sessions())
+			if err != nil {
+				t.Fatal(err)
+			}
+			r.snaps = append(r.snaps, snap{now, b})
+		}
 		for _, c := range cs {
 			s, _ := e.Session(c.Key)
 			r.changes, r.sid = append(r.changes, c), append(r.sid, s.SessionID)

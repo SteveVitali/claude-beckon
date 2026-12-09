@@ -44,6 +44,10 @@ type globals struct {
 	// exe is the executable init writes into each hook handler; empty
 	// means this process's own (selfPath).
 	exe string
+	// now and alive replace the clock and the process-liveness check for
+	// the readers (status); nil means time.Now and proc.Alive.
+	now   func() time.Time
+	alive func(pid int, start time.Time) bool
 	// ran is set once cobra has parsed flags and arguments and is about to
 	// run a command; an error before that point is a usage error.
 	ran bool
@@ -99,7 +103,7 @@ func newRootCmd(g *globals) *cobra.Command {
 		"print without colour (NO_COLOR in the environment does the same)")
 	root.AddCommand(newInitCmds(g)...)
 	root.AddCommand(stubCommands()...)
-	root.AddCommand(newConfigCmd(g), newVersionCmd(), newHookCmd(g))
+	root.AddCommand(newStatusCmd(g), newConfigCmd(g), newVersionCmd(), newHookCmd(g))
 	return root
 }
 

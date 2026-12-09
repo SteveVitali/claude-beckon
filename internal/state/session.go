@@ -115,6 +115,10 @@ type Session struct {
 	Block   *Block   `json:"block,omitempty"`
 	Turn    *Turn    `json:"turn,omitempty"`
 	Episode *Episode `json:"episode,omitempty"`
+	// LastEpisode is the duration of the episode that last went quiescent
+	// (REQ-A-21), for the done row's "finished · duration" (§2.3); the
+	// next episode clears it.
+	LastEpisode time.Duration `json:"last_episode,omitempty"`
 	// Subagents are the running, SubagentStart-paired subagents (REQ-A-17).
 	Subagents []Subagent `json:"subagents,omitempty"`
 	// Tasks are the work in flight at the last Stop; Scheduled that only

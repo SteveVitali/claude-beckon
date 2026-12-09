@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"io/fs"
 
 	"github.com/SteveVitali/claude-beckon/internal/agent"
 	"github.com/SteveVitali/claude-beckon/internal/spool"
@@ -21,6 +22,18 @@ type FoldStats struct {
 // and counted as ignored. The error is a spool directory or file-system
 // failure; the events folded before it stay folded.
 func Fold(dir string, agents *agent.Registry, e *Engine) (FoldStats, []Change, error) {
+	return fold(dir, agents, e, true)
+}
+
+// Peek applies the spool as Fold does but leaves it untouched: nothing is
+// deleted or moved aside. It is for readers computing state while the daemon
+// is down (REQ-UI-3), which never write (REQ-AR-2). A file that vanishes
+// under it — the daemon folded it — is skipped.
+func Peek(dir string, agents *agent.Registry, e *Engine) (FoldStats, []Change, error) {
+	return fold(dir, agents, e, false)
+}
+
+func fold(dir string, agents *agent.Registry, e *Engine, consume bool) (FoldStats, []Change, error) {
 	var st FoldStats
 	var out []Change
 	es, err := spool.List(dir)
@@ -29,25 +42,30 @@ func Fold(dir string, agents *agent.Registry, e *Engine) (FoldStats, []Change, e
 	}
 	for _, ent := range es {
 		r, err := spool.Read(ent)
+		if !consume && errors.Is(err, fs.ErrNotExist) {
+			continue
+		}
 		var ev agent.Event
 		if err == nil {
 			ev, err = ToEvent(r, agents)
 		}
+		act := spool.Remove
 		switch {
 		case errors.Is(err, agent.ErrUnsupportedEvent):
 			st.Ignored++
 			e.Health.SpoolIgnored++
-			err = spool.Remove(ent)
 		case err != nil:
 			st.Bad++
 			e.Health.SpoolBad++
-			err = spool.Quarantine(ent)
+			act = spool.Quarantine
 		default:
 			st.Applied++
 			out = append(out, e.Apply(ev, terminalOf(r))...)
-			err = spool.Remove(ent)
 		}
-		if err != nil {
+		if !consume {
+			continue
+		}
+		if err := act(ent); err != nil {
 			return st, out, err
 		}
 	}
