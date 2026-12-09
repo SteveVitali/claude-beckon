@@ -1,0 +1,4 @@
+{"children":[],"dt":0.078,"entrypoint":"sdk-cli","kind":"interactive","name":"proj-2a","pid":25665,"sessionId":"84bbdf15-7ecd-4e55-812b-e2440cb20e9f","status":null,"statusUpdatedAt":null,"waitingFor":null}
+{"children":[],"dt":0.206,"entrypoint":"sdk-cli","kind":"interactive","name":"proj-2a","pid":25665,"sessionId":"84bbdf15-7ecd-4e55-812b-e2440cb20e9f","status":"busy","statusUpdatedAt":1796838250807,"waitingFor":null}
+{"children":["zsh"],"dt":2.1,"entrypoint":"sdk-cli","kind":"interactive","name":"proj-2a","pid":25665,"sessionId":"84bbdf15-7ecd-4e55-812b-e2440cb20e9f","status":"busy","statusUpdatedAt":1796838250807,"waitingFor":null}
+{"children":["zsh","zsh"],"dt":8.254,"entrypoint":"sdk-cli","kind":"interactive","name":"proj-2a","pid":25665,"sessionId":"84bbdf15-7ecd-4e55-812b-e2440cb20e9f","status":"busy","statusUpdatedAt":1796838250807,"waitingFor":null}

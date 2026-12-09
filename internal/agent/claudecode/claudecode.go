@@ -3,12 +3,14 @@
 // it returns is in the agent package's normalized vocabulary (REQ-AG-2).
 //
 // T2 fills in the hook side (CaptureHook); T3 adds config dirs and hooks
-// (dirs.go, hooks.go) and T4 event parsing and session polling.
+// (dirs.go, hooks.go); T4 event parsing (parse.go), the session registry
+// (registry.go) and `claude agents --json` (agents.go).
 package claudecode
 
 import (
-	"io"
 	"os"
+	"sync"
+	"time"
 
 	"github.com/SteveVitali/claude-beckon/internal/agent"
 	"github.com/SteveVitali/claude-beckon/internal/paths"
@@ -29,12 +31,22 @@ type Adapter struct {
 	extraDirs []string
 	// exe is the executable the handlers run; empty means this process's.
 	exe string
+	// claude is the claude executable `agents --json` runs; empty means
+	// found on PATH, then ~/.local/bin/claude.
+	claude string
+	// agentsTimeout bounds one `claude agents --json` run.
+	agentsTimeout time.Duration
+	// registry caches registry records by file, re-read on a size or mtime
+	// change (REQ-A-4).
+	mu       sync.Mutex
+	registry map[string]cachedRecord
 }
 
 var (
 	_ agent.Agent         = (*Adapter)(nil)
 	_ agent.HookCapturer  = (*Adapter)(nil)
 	_ agent.HookInstaller = (*Adapter)(nil)
+	_ agent.SessionLister = (*Adapter)(nil)
 )
 
 // Option configures an Adapter.
@@ -55,6 +67,12 @@ func WithConfigDirs(dirs []string) Option {
 // WithExecutable sets the absolute path the handlers run.
 func WithExecutable(exe string) Option { return func(a *Adapter) { a.exe = exe } }
 
+// WithClaude sets the claude executable `agents --json` runs.
+func WithClaude(path string) Option { return func(a *Adapter) { a.claude = path } }
+
+// WithAgentsTimeout bounds one `claude agents --json` run.
+func WithAgentsTimeout(d time.Duration) Option { return func(a *Adapter) { a.agentsTimeout = d } }
+
 // New returns the Claude Code adapter.
 func New(opts ...Option) *Adapter {
 	a := &Adapter{}
@@ -65,14 +83,6 @@ func New(opts ...Option) *Adapter {
 }
 
 func (*Adapter) ID() string { return ID }
-
-func (*Adapter) ParseHookEvent(io.Reader, paths.Env) (agent.Event, error) {
-	return agent.Event{}, agent.ErrNotImplemented
-}
-
-func (*Adapter) PollSessions(string) ([]agent.Observation, error) {
-	return nil, agent.ErrNotImplemented
-}
 
 func (*Adapter) AttachCommand(agent.SessionRef) ([]string, error) {
 	return nil, agent.ErrNotImplemented

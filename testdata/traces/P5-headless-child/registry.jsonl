@@ -1,0 +1,3 @@
+{"children":[],"dt":0.066,"entrypoint":"sdk-cli","kind":"interactive","name":"proj-79","pid":65012,"sessionId":"2d89754e-5978-4412-ab8d-13833c3be297","status":"busy","statusUpdatedAt":1796838622922,"waitingFor":null}
+{"children":["zsh"],"dt":2.752,"entrypoint":"sdk-cli","kind":"interactive","name":"proj-79","pid":65012,"sessionId":"2d89754e-5978-4412-ab8d-13833c3be297","status":"busy","statusUpdatedAt":1796838622922,"waitingFor":null}
+{"children":[],"dt":4.393,"entrypoint":"sdk-cli","kind":"interactive","name":"proj-67","pid":74983,"sessionId":"2859bcbd-628b-489b-869f-97c2d57d0377","status":"busy","statusUpdatedAt":1796838627083,"waitingFor":null}

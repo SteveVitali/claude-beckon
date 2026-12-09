@@ -1,6 +1,11 @@
 package agent
 
-import "time"
+import (
+	"context"
+	"errors"
+	"fmt"
+	"time"
+)
 
 // EventKind names an input of the state engine's transition table (spec §2.4).
 // An adapter maps each of its agent's lifecycle events onto one of these.
@@ -117,7 +122,11 @@ type Event struct {
 	Session SessionRef `json:"session_ref"`
 	// SessionKind is the adapter's classification (REQ-ST-1).
 	SessionKind SessionKind `json:"session_kind,omitempty"`
-	Cwd         string      `json:"cwd,omitempty"`
+	// Profile is the agent profile the session runs under (REQ-ST-2).
+	Profile string `json:"profile,omitempty"`
+	// Job is a background session's job id, empty for any other kind.
+	Job string `json:"job,omitempty"`
+	Cwd string `json:"cwd,omitempty"`
 	// Turn is the turn key (REQ-A-13).
 	Turn string `json:"turn,omitempty"`
 	// Thread is empty for the main thread, else the subagent id (REQ-A-11).
@@ -178,6 +187,51 @@ type Observation struct {
 	// time of a polled state (REQ-ST-8), never a file mtime.
 	UpdatedAt time.Time `json:"updated_at"`
 	Cwd       string    `json:"cwd,omitempty"`
-	Name      string    `json:"name,omitempty"`
-	Version   string    `json:"version,omitempty"`
+	// Name is the agent's display name for the session. It is shown, never
+	// read as state (REQ-A-26).
+	Name    string `json:"name,omitempty"`
+	Version string `json:"version,omitempty"`
+	// Profile is the agent profile of the config dir (REQ-ST-2).
+	Profile string `json:"profile,omitempty"`
+	// Job is a background session's job id.
+	Job string `json:"job,omitempty"`
+	// Needs is the agent's own summary of what a background session waits
+	// for (REQ-D-10): banner text only, never timing.
+	Needs string `json:"needs,omitempty"`
+	// Unknown reports that the record held a status or waiting reason this
+	// adapter does not know; it was mapped conservatively (REQ-ST-6).
+	Unknown bool `json:"unknown,omitempty"`
+}
+
+// ErrUnsupportedEvent is ParseHookEvent's error for a hook event the state
+// engine has no row for. The caller drops it; it is not a malformed record.
+var ErrUnsupportedEvent = errors.New("hook event not used by the state engine")
+
+// PollError reports a session source that could not be read in full
+// (REQ-ST-6): Unavailable when nothing could be read (the engine runs on hooks
+// alone), else the number of records skipped. Observations returned alongside
+// it are still valid.
+type PollError struct {
+	Source      ObservationSource
+	Dir         string
+	Unavailable bool
+	Skipped     int
+	Err         error
+}
+
+func (e *PollError) Error() string {
+	if e.Unavailable {
+		return fmt.Sprintf("%s in %s unavailable: %v", e.Source, e.Dir, e.Err)
+	}
+	return fmt.Sprintf("%s in %s: %d record(s) skipped: %v", e.Source, e.Dir, e.Skipped, e.Err)
+}
+
+func (e *PollError) Unwrap() error { return e.Err }
+
+// SessionLister is the slow, supported session listing of an agent
+// (REQ-A-5), separate from Agent whose method set is the spec's (ADR-004,
+// ADR-010). It also lists background sessions whose process has exited
+// (REQ-ST-5); those observations have PID 0.
+type SessionLister interface {
+	ListSessions(ctx context.Context, dir string) ([]Observation, error)
 }

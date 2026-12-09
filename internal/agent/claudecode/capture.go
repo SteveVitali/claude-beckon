@@ -146,8 +146,11 @@ func TrimPayload(raw []byte) (json.RawMessage, error) {
 
 // truncText cuts a JSON string longer than MaxText bytes at a rune boundary.
 func truncText(v json.RawMessage) (json.RawMessage, bool) {
+	// Short valid UTF-8 cannot decode longer than it is (escapes only
+	// shrink); invalid bytes decode to U+FFFD, three bytes each, so they
+	// always take the slow path.
 	var s string
-	if len(v) <= MaxText || json.Unmarshal(v, &s) != nil || len(s) <= MaxText {
+	if len(v) <= MaxText && utf8.Valid(v) || json.Unmarshal(v, &s) != nil || len(s) <= MaxText {
 		return v, false
 	}
 	s = s[:MaxText]
