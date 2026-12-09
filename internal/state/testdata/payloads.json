@@ -1,0 +1,7 @@
+{
+ "prompt": {"hook_event_name": "UserPromptSubmit", "session_id": "s", "prompt": "hi"},
+ "stop": {"hook_event_name": "Stop", "session_id": "s"},
+ "stop-bad-tasks": {"hook_event_name": "Stop", "session_id": "s", "background_tasks": "not a list"},
+ "unsupported": {"hook_event_name": "PostToolBatch"},
+ "session-start": {"hook_event_name": "SessionStart"}
+}

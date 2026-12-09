@@ -1,0 +1,2 @@
+{"children":[],"dt":0.107,"entrypoint":"sdk-cli","kind":"interactive","name":"proj-59","pid":43285,"sessionId":"17acdf5a-678e-4600-9204-6462633f1d81","status":"busy","statusUpdatedAt":1796838303259,"waitingFor":null}
+{"children":["zsh"],"dt":4.149,"entrypoint":"sdk-cli","kind":"interactive","name":"proj-59","pid":43285,"sessionId":"17acdf5a-678e-4600-9204-6462633f1d81","status":"busy","statusUpdatedAt":1796838303259,"waitingFor":null}
