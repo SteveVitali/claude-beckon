@@ -88,3 +88,38 @@ func (s *Sources) count(err error, src agent.ObservationSource) {
 		h.RegistryUnavailable++
 	}
 }
+
+// Compute is the sessions' state without the daemon (REQ-UI-3, and focus's
+// fallback in REQ-CL-4): a fresh engine folds the spool read-only (Peek),
+// then reads every dir's registry once and checks liveness, and ticks to now.
+// It writes nothing. The registry is folded as the daemon's last two polls,
+// registry_poll apart, would have seen it: a reading whose status time is
+// at or before the earlier poll was already there then, so a turn the
+// registry has shown idle that long closes as the daemon would close it
+// (REQ-A-15). `agents --json` is not run: it is the slow source, and this is
+// for readers.
+func Compute(spoolDir string, agents *agent.Registry, dirs []Dir, opt Options, now time.Time) ([]Session, Health, error) {
+	e := New(opt)
+	if _, _, err := Peek(spoolDir, agents, e); err != nil {
+		return nil, e.Health, err
+	}
+	src := &Sources{Engine: e, Dirs: dirs}
+	var obs []agent.Observation
+	for _, d := range dirs {
+		o, err := d.Agent.PollSessions(d.Path)
+		src.count(err, agent.FromRegistry)
+		obs = append(obs, o...)
+	}
+	earlier := now.Add(-e.opt.RegistryPoll)
+	for _, o := range obs {
+		if !o.UpdatedAt.IsZero() && !o.UpdatedAt.After(earlier) {
+			e.Observe(o, earlier)
+		}
+	}
+	for _, o := range obs {
+		e.Observe(o, now)
+	}
+	e.CheckLiveness(now)
+	e.Tick(now)
+	return e.Sessions(), e.Health, nil
+}

@@ -28,6 +28,20 @@ const FileName = "state.json"
 // Path is state.json under a state dir.
 func Path(stateDir string) string { return filepath.Join(stateDir, FileName) }
 
+// HeartbeatName is the file whose mtime the daemon touches every 5 s (§3.2).
+const HeartbeatName = "heartbeat"
+
+// StaleAfter is how old the heartbeat may be before the daemon counts as down
+// (REQ-AR-10).
+const StaleAfter = 30 * time.Second
+
+// DaemonUp reports whether the daemon's heartbeat in stateDir is at most
+// StaleAfter old at now. A missing heartbeat is a daemon that is down.
+func DaemonUp(stateDir string, now time.Time) bool {
+	fi, err := os.Stat(filepath.Join(stateDir, HeartbeatName))
+	return err == nil && now.Sub(fi.ModTime()) <= StaleAfter
+}
+
 // Snapshot is state.json. Nothing in it is a secret (REQ-AR-4): sessions
 // carry only the hook's allowlisted terminal environment, and free text is
 // bounded (the last message at 1 KB).

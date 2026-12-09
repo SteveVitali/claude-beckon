@@ -17,3 +17,4 @@ One row per ADR, numeric order. Regenerate with `build-memory adr-index`
 | [ADR-009](ADR-009-settings-json-editing-and-config-dir-discovery.md) | Editing settings.json and discovering config dirs | T3 | Accepted |
 | [ADR-010](ADR-010-state-vocabulary-engine-and-state-json.md) | The state vocabulary, the engine, and the state.json schema | T4 | Accepted |
 | [ADR-011](ADR-011-session-sources-registry-and-agents.md) | Session sources — the registry poller, `claude agents --json`, and the seam additions | T4 | Accepted |
+| [ADR-012](ADR-012-status-surfaces-legend-json-and-daemon-down-fallback.md) | Status surfaces — legend, phrases, `--json` shape and the daemon-down fallback | T5 | Accepted |

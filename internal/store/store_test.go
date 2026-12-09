@@ -167,3 +167,29 @@ func TestSnapshotHoldsNoSecrets(t *testing.T) {
 		t.Errorf("last message %d bytes, terminal %v", len(got.LastMessage), got.Terminal.Env)
 	}
 }
+
+// The readers' daemon check (REQ-UI-3, REQ-AR-10): the heartbeat's mtime at
+// most StaleAfter old.
+func TestDaemonUp(t *testing.T) {
+	dir := t.TempDir()
+	now := time.Now()
+	if DaemonUp(dir, now) {
+		t.Error("up with no heartbeat")
+	}
+	hb := filepath.Join(dir, HeartbeatName)
+	if err := os.WriteFile(hb, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		age time.Duration
+		up  bool
+	}{{0, true}, {StaleAfter, true}, {StaleAfter + time.Second, false}, {time.Hour, false}} {
+		mt := now.Add(-c.age)
+		if err := os.Chtimes(hb, mt, mt); err != nil {
+			t.Fatal(err)
+		}
+		if got := DaemonUp(dir, now); got != c.up {
+			t.Errorf("heartbeat %v old: up %v, want %v", c.age, got, c.up)
+		}
+	}
+}

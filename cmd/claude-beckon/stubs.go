@@ -6,17 +6,12 @@ import "github.com/spf13/cobra"
 // owns, with its documented flags, so the command tree is final and later
 // tickets fill in RunE without restructuring it. Until then a stub exits 2
 // (REQ-CL-5) — except focus, which always exits 0 (REQ-CL-6). The hook is
-// real (hook.go), and so are init and uninstall (init.go).
+// real (hook.go), and so are init and uninstall (init.go) and status
+// (status.go).
 func stubCommands() []*cobra.Command {
 	doctor := stub("doctor", "Check every part of the install and report the evidence")
 	doctor.Flags().Bool("json", false, "emit machine-readable output")
 	doctor.Flags().Bool("fix", false, "repair what can be repaired")
-
-	status := stub("status", "Show every live session's state")
-	status.Flags().Bool("json", false, "emit machine-readable output")
-	status.Flags().Bool("all", false, "include headless and recently exited sessions")
-	status.Flags().Bool("line", false, "print one short line, for a status bar")
-	status.Flags().Bool("ascii", false, "use ASCII instead of glyphs")
 
 	watch := stub("watch", "Live full-screen view of every session")
 
@@ -50,7 +45,7 @@ func stubCommands() []*cobra.Command {
 		stub("status", "Report whether the daemon is running"),
 	)
 
-	return []*cobra.Command{doctor, status, watch, focus, mute, unmute, snooze,
+	return []*cobra.Command{doctor, watch, focus, mute, unmute, snooze,
 		notify, menubar, daemon}
 }
 
