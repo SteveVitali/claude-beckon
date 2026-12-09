@@ -15,10 +15,10 @@
 ## CURRENT STATE
 
 ```
-projectStatus:   IN_PROGRESS   # NOT_STARTED | IN_PROGRESS | BLOCKED | PAUSED | DONE
+projectStatus:   BLOCKED       # NOT_STARTED | IN_PROGRESS | BLOCKED | PAUSED | DONE
 nextTicket:      T2
 lastCompleted:   T1
-blockedOn:       (nothing)          # REAL blocks only; a pending gate is a RETURN PASS row
+blockedOn:       external — retargeted(PR 1) is a false positive: T1 BUILD_INDEX base cell stevenvitali/claude-beckon@c6b7193 vs GitHub base stevenvitali/claude-beckon (never moved); append-only row, operator picks the fix (PHASE LOG T1 blocked)   # REAL blocks only; a pending gate is a RETURN PASS row
 pauseRequested:  false
 returnPass:      (none)             # comma-separated ticket ids only
 manifest:        docs/tickets/00_MANIFEST.md
@@ -34,7 +34,7 @@ autonomy:        checkpoint
 mergePolicy:     OPERATOR           # NONE | OPERATOR | AUTO-BOTTOM-UP
 round:           1
 harness:         devin/claude-opus-5-5[1m]/headless   # optional: <harness>/<model-id>/<tier>
-updatedAt:       2026-12-09T08:21:36Z
+updatedAt:       2026-12-09T08:26:33Z
 ```
 
 ## OPEN FINDINGS
@@ -69,3 +69,4 @@ updatedAt:       2026-12-09T08:21:36Z
 - 2026-12-09 — ROUND1 round — Ledger created by decompose-spec from `docs/claude-beckon-spec.md` (v1.0, canonical); 13 tickets + GATE-G1 + HUMAN-H1; tail=minimal; plan revisable at run time.
 - 2026-12-09 — SETUP round — worktree `/Users/stevenvitali/claude-beckon-build` on `stevenvitali/claude-beckon` at pinned base `d6c4fed`; baseline: greenfield (no build yet; T1 creates it); no agentic tickets, so no benchmark fixture; worker effort corrected xhigh → high (GATE DECISIONS 2026-12-09T07:58:28Z); autonomy checkpoint; dispatch headless via drive-build.sh (devin, claude-opus-5-5-high, --yolo) · chainTip → stevenvitali/claude-beckon · next → T1 · harness: devin/claude-opus-5-5[1m]/headless
 - 2026-12-09 — T1 done — branch stevenvitali/claude-beckon-t1-scaffold · PR #1 · base stevenvitali/claude-beckon@c6b7193 · Go module + final §9 command tree (stubs), 0/1/2 exit helper, §10 config with defaults→file→env→flags, agent seam types + claude-code registered, platform guard, CI, no-network deps test; ADR-001…004 · **Verify:** gofmt/vet/`go test -race` green (33 tests), 6-target cross build+vet, go1.23.12 run, 6 mutation checks caught; config dump == §10 · **Deferrals:** none · **Deviations:** hook/focus stubs exit 0 per REQ-CL-6 (ADR-002); internal/platform added (ADR-001); ~2.5k counted lines vs 1.6k budget, no compaction · chainTip → stevenvitali/claude-beckon-t1-scaffold · next → T2 · ci: pass #1@0251589 (windows-build 48259549519; lint 48259549519; test (macos-latest) 48259549519; test (ubuntu-latest) 48259549519) · layer: engineered · harness: devin/claude-opus-5-5[1m]/headless
+- 2026-12-09 — T1 blocked — branch stevenvitali/claude-beckon-t1-scaffold · PR #1 · base stevenvitali/claude-beckon · boundary confirm (§2.3 step 5): `external-state.sh` exit 3, `retargeted(#1: stevenvitali/claude-beckon@c6b7193 → stevenvitali/claude-beckon)`. Cause: the T1 worker wrote BUILD_INDEX row 1 (commit 3088e68, line 14) with base cell `stevenvitali/claude-beckon@c6b7193`; the script compares that first word with GitHub's baseRefName. `gh pr view 1` shows base stevenvitali/claude-beckon and nobody moved it, so no external event happened. An in-place fix of the row is refused by `check-build-memory.sh --staged` (BM-HIST-01), so the operator chooses one: (a) authorize a one-line correction of that base cell to `stevenvitali/claude-beckon (c6b7193)`, recorded as a GATE DECISIONS correction row; (b) fix external-state.sh in agent-skills to strip an `@sha` suffix; (c) waive until PR #1 merges. T1 itself is complete: ci: pass #1@3088e68 (all 4 checks), validator tree + range clean · **Deferrals:** none · nextTicket stays T2 · ci: pass #1@3088e68 · layer: engineered · harness: devin/claude-opus-5-5[1m]/headless
