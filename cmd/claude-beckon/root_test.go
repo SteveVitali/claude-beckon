@@ -85,7 +85,7 @@ func TestSection9Flags(t *testing.T) {
 	}
 }
 
-var stubs = [][]string{{"init"}, {"uninstall"}, {"doctor"}, {"status"}, {"watch"}, {"mute", "s"},
+var stubs = [][]string{{"doctor"}, {"status"}, {"watch"}, {"mute", "s"},
 	{"unmute", "s"}, {"snooze", "s"}, {"notify", "--test"}, {"menubar", "install"}, {"menubar", "uninstall"},
 	{"daemon", "run"}, {"daemon", "start"}, {"daemon", "stop"}, {"daemon", "status"}}
 

@@ -12,3 +12,4 @@
 | seq | ticket | kind | branch | PR | base | landed | ADRs | deferrals opened → closed | live verification (live-executed / staging / fixture-only / engineered / n-a / gate-pending) | evidence | harness |
 |---|---|---|---|---|---|---|---|---|---|---|---|
 | 1 | T1 | ticket | stevenvitali/claude-beckon-t1-scaffold | #1 | stevenvitali/claude-beckon@c6b7193 | 2026-12-09 | ADR-001, ADR-002, ADR-003, ADR-004 | none → none | engineered | runs/T1.md#evidence | devin/claude-opus-5-5[1m] |
+| 2 | T2 | ticket | stevenvitali/claude-beckon-t2-hook-spool | #3 | stevenvitali/claude-beckon-t1-scaffold@42b5d9c | 2026-12-09 | ADR-005, ADR-006, ADR-007 | D-T2-1 → none | fixture-only | runs/T2.md#evidence | devin/claude-opus-5-5[1m] |

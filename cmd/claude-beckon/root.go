@@ -41,6 +41,9 @@ type globals struct {
 	// not timing (zero means hook.Deadline).
 	spoolWrite   func(dir string, r *spool.Record, pid int) (string, error)
 	hookDeadline time.Duration
+	// exe is the executable init writes into each hook handler; empty
+	// means this process's own (selfPath).
+	exe string
 	// ran is set once cobra has parsed flags and arguments and is about to
 	// run a command; an error before that point is a usage error.
 	ran bool
@@ -53,8 +56,11 @@ func osGlobals() *globals {
 
 // defaultAgents is the agent registry this build ships: Claude Code only
 // (REQ-AG-1).
-func defaultAgents() *agent.Registry {
-	r, err := agent.NewRegistry(claudecode.New())
+func defaultAgents() *agent.Registry { return newAgents() }
+
+// newAgents is the shipped registry with the adapters configured by opts.
+func newAgents(opts ...claudecode.Option) *agent.Registry {
+	r, err := agent.NewRegistry(claudecode.New(opts...))
 	if err != nil {
 		panic(err)
 	}
@@ -91,6 +97,7 @@ func newRootCmd(g *globals) *cobra.Command {
 		"read this config file instead of "+paths.ConfigFile(g.env, g.home, ""))
 	root.PersistentFlags().BoolVar(&g.noColor, "no-color", false,
 		"print without colour (NO_COLOR in the environment does the same)")
+	root.AddCommand(newInitCmds(g)...)
 	root.AddCommand(stubCommands()...)
 	root.AddCommand(newConfigCmd(g), newVersionCmd(), newHookCmd(g))
 	return root

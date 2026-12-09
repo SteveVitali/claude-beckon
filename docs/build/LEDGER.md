@@ -16,8 +16,8 @@
 
 ```
 projectStatus:   IN_PROGRESS   # NOT_STARTED | IN_PROGRESS | BLOCKED | PAUSED | DONE
-nextTicket:      T2
-lastCompleted:   T1
+nextTicket:      T3
+lastCompleted:   T2
 blockedOn:       (nothing)
 pauseRequested:  false
 returnPass:      (none)             # comma-separated ticket ids only
@@ -28,13 +28,13 @@ dispatchTarget:  headless · worker=devin/claude-opus-5-5[1m]/high · window=1M 
 buildWorktree:   /Users/stevenvitali/claude-beckon-build
 buildBranchBase: stevenvitali/claude-beckon
 pinnedBaseSha:   d6c4fed9045ee281d5e7567c479b91ef1f73368d
-chainTip:        stevenvitali/claude-beckon-t1-scaffold
+chainTip:        stevenvitali/claude-beckon-t2-hook-spool
 benchmarkSet:    N/A
 autonomy:        checkpoint
 mergePolicy:     AUTO-BOTTOM-UP           # NONE | OPERATOR | AUTO-BOTTOM-UP
 round:           1
 harness:         devin/claude-opus-5-5[1m]/headless   # optional: <harness>/<model-id>/<tier>
-updatedAt:       2026-12-09T15:38:11Z
+updatedAt:       2026-12-09T16:31:32Z
 ```
 
 ## OPEN FINDINGS
@@ -74,3 +74,4 @@ updatedAt:       2026-12-09T15:38:11Z
 - 2026-12-09 — T1 blocked — branch stevenvitali/claude-beckon-t1-scaffold · PR #1 · base stevenvitali/claude-beckon · boundary confirm (§2.3 step 5): `external-state.sh` exit 3, `retargeted(#1: stevenvitali/claude-beckon@c6b7193 → stevenvitali/claude-beckon)`. Cause: the T1 worker wrote BUILD_INDEX row 1 (commit 3088e68, line 14) with base cell `stevenvitali/claude-beckon@c6b7193`; the script compares that first word with GitHub's baseRefName. `gh pr view 1` shows base stevenvitali/claude-beckon and nobody moved it, so no external event happened. An in-place fix of the row is refused by `check-build-memory.sh --staged` (BM-HIST-01), so the operator chooses one: (a) authorize a one-line correction of that base cell to `stevenvitali/claude-beckon (c6b7193)`, recorded as a GATE DECISIONS correction row; (b) fix external-state.sh in agent-skills to strip an `@sha` suffix; (c) waive until PR #1 merges. T1 itself is complete: ci: pass #1@3088e68 (all 4 checks), validator tree + range clean · **Deferrals:** none · nextTicket stays T2 · ci: pass #1@3088e68 · layer: engineered · harness: devin/claude-opus-5-5[1m]/headless
 - 2026-12-09 — T1 repair — ci: external — false retargeted(#1) cleared by fixing `external-state.sh` (agent-skills PR #20; operator decision 2026-12-09T15:31:18Z); re-read with the fixed script: `external: clean` (origin/main @d6c4fed ancestor of chainTip @4ac4c0e); PR #1 ci: pass (4 checks) · chainTip → stevenvitali/claude-beckon-t1-scaffold · next → T2 · harness: devin/claude-opus-5-5[1m]/headless
 - 2026-12-09 — T1 gate — operator pre-authorized in-order merges (GATE DECISIONS 2026-12-09T15:38:11Z, ext:merge-in-order, expires GATE-ACCEPT); mergePolicy → AUTO-BOTTOM-UP · chainTip → stevenvitali/claude-beckon-t1-scaffold · next → T2 · harness: devin/claude-opus-5-5[1m]/headless
+- 2026-12-09 — T2 done — branch stevenvitali/claude-beckon-t2-hook-spool · PR #3 · base stevenvitali/claude-beckon-t1-scaffold@42b5d9c · `hook` hot path (≤4 MiB stdin, 40 ms deadline, silent, exit 0), allowlisted enrichment + payload trim via claudecode.CaptureHook, internal/proc (sysctl, /proc), spool schema + reader API, CI hook gate, tools/trace-capture; ADR-005…007 · **Verify:** go test + -race green (73 tests), 6-target build+vet, Linux go1.23 container, all 95 trace payloads replayed, never-fail matrix (14 cases), strict gate p99 macOS 0.50 ms / Linux 0.83 ms in CI, 12 mutations caught, fuzz clean · **Deferrals:** opened D-T2-1 (H → T4); closed none · **Deviations:** internal/hook package + optional agent.HookCapturer (ADR-005); x/sys v0.35.0 for the go 1.23 floor (ADR-006); trim extends to prompt/tool_response (ADR-005); ~2.9k counted lines vs 1.4k budget, no compaction · external: PR #3 merged by SteveVitali 2026-12-09T16:30:38Z before this closeout (pre-auth excludes the ticket in progress; head = CI-green ee7cb11) · chainTip → stevenvitali/claude-beckon-t2-hook-spool · next → T3 · ci: pass #3@ee7cb11 (test (macos-latest) 48346228546; test (ubuntu-latest) 48346228546; windows-build 48346228546; lint 48346228546) · layer: fixture-verified · harness: devin/claude-opus-5-5[1m]/headless

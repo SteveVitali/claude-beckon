@@ -23,6 +23,11 @@ const (
 // App is the directory name under the XDG bases.
 const App = "claude-beckon"
 
+// BackupSuffix names the copy of another program's file that beckon keeps
+// beside it the first time it edits it (Appendix D:
+// settings.json.claude-beckon-backup).
+const BackupSuffix = ".claude-beckon-backup"
+
 // Lookup returns the variable's value, treating set-but-empty as unset: an
 // empty override is far more often a shell accident than a request for "".
 func Lookup(env Env, key string) (string, bool) {
