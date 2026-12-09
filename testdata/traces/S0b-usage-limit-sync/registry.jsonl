@@ -1,0 +1,3 @@
+{"pid": 40289, "status": null, "waitingFor": null, "statusUpdatedAt": null, "name": "proj-68", "sessionId": "d2347641-f750-4f5f-99e1-596f0b0ac02c", "kind": "interactive", "entrypoint": "sdk-cli", "children": ["Python"], "dt": -0.822}
+{"pid": 40289, "status": "busy", "waitingFor": null, "statusUpdatedAt": 1796796099500, "name": "proj-68", "sessionId": "d2347641-f750-4f5f-99e1-596f0b0ac02c", "kind": "interactive", "entrypoint": "sdk-cli", "children": ["Python"], "dt": 0.249}
+{"pid": 40289, "status": "busy", "waitingFor": null, "statusUpdatedAt": 1796796099500, "name": "proj-68", "sessionId": "d2347641-f750-4f5f-99e1-596f0b0ac02c", "kind": "interactive", "entrypoint": "sdk-cli", "children": [], "dt": 0.525}

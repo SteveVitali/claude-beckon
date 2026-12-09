@@ -1,0 +1,8 @@
+I1-plain 16.471
+I2-permission 33.242
+I3-askuser 80.304
+I4-fgshell 121.254
+I5-bgshell 200.132
+I6-idle 276.702
+I7-interrupt 371.128
+I8-clear 410.319

@@ -1,0 +1,3 @@
+{"pid": 17195, "status": "busy", "waitingFor": null, "statusUpdatedAt": 1796796063709, "name": "proj-bc", "sessionId": "fd76bcf9-8bdd-4e5e-b2de-667a9a545548", "kind": "interactive", "entrypoint": "sdk-cli", "children": [], "dt": 0.176}
+{"pid": 17195, "status": "busy", "waitingFor": null, "statusUpdatedAt": 1796796063709, "name": "proj-bc", "sessionId": "fd76bcf9-8bdd-4e5e-b2de-667a9a545548", "kind": "interactive", "entrypoint": "sdk-cli", "children": ["zsh"], "dt": 5.106}
+{"pid": 17195, "status": "busy", "waitingFor": null, "statusUpdatedAt": 1796796063709, "name": "proj-bc", "sessionId": "fd76bcf9-8bdd-4e5e-b2de-667a9a545548", "kind": "interactive", "entrypoint": "sdk-cli", "children": [], "dt": 5.919}

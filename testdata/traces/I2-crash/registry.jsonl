@@ -1,0 +1,2 @@
+{"pid": 80579, "status": null, "waitingFor": null, "statusUpdatedAt": null, "name": "proj-de", "sessionId": "2a90e257-b5d9-41aa-9cc7-fbc890d8b543", "kind": "interactive", "entrypoint": "cli", "children": ["gh", "Python"], "dt": -0.018}
+{"pid": 80579, "status": "idle", "waitingFor": null, "statusUpdatedAt": 1796796583843, "name": "proj-de", "sessionId": "2a90e257-b5d9-41aa-9cc7-fbc890d8b543", "kind": "interactive", "entrypoint": "cli", "children": [], "dt": 0.255}
