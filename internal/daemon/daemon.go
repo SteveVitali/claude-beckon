@@ -86,6 +86,9 @@ type Daemon struct {
 	src    *state.Sources
 	pol    *policy.Policy
 	mutes  store.Mutes
+	// mutesDirty: mutes.json differs from mutes and is written with the
+	// next snapshot.
+	mutesDirty bool
 
 	// applied are the spool files folded since the last snapshot; they are
 	// deleted once it is written.
@@ -250,10 +253,14 @@ func (d *Daemon) write(now time.Time) error {
 	for k, m := range d.mutes.Mutes {
 		if !m.Active(now) {
 			delete(d.mutes.Mutes, k)
+			d.mutesDirty = true
 		}
 	}
-	if err := store.WriteMutes(store.MutesPath(d.opt.StateDir), d.mutes); err != nil {
-		return err
+	if d.mutesDirty {
+		if err := store.WriteMutes(store.MutesPath(d.opt.StateDir), d.mutes); err != nil {
+			return err
+		}
+		d.mutesDirty = false
 	}
 	ps := d.pol.Snapshot()
 	snap := &store.Snapshot{Written: now, Sources: d.engine.Health, Sessions: d.engine.Sessions(), Policy: &ps,
@@ -348,8 +355,10 @@ func (d *Daemon) command(ent spool.Entry) ([]state.Change, error) {
 		d.pol.ClearBanner(c.Banner, now)
 	case spool.CmdMute, spool.CmdSnooze:
 		d.mutes.Mutes[c.Banner] = store.Mute{Snooze: c.Cmd == spool.CmdSnooze, Until: c.Until, Since: at}
+		d.mutesDirty = true
 	case spool.CmdUnmute:
 		delete(d.mutes.Mutes, c.Banner)
+		d.mutesDirty = true
 	}
 	return nil, nil
 }

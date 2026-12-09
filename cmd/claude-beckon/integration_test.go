@@ -42,15 +42,13 @@ func TestMain(m *testing.M) {
 // fakeClaude is Claude Code as far as hooks go: for each event of the trace
 // it runs the hook command init installs (`<bin> hook`), synchronously, with
 // the event's payload on stdin and the recorded environment (re-rooted under
-// HOME) plus its own pid as CLAUDE_PID, as Claude Code exports it. Gaps of
-// ten seconds or more shrink to BECKON_FAKE_GAP, shorter ones to a twentieth,
-// so the replay takes seconds while every block outlasts the configured grace
-// and every Stop outlasts the confirmation timeout.
+// HOME) plus its own pid as CLAUDE_PID, as Claude Code exports it. Gaps under
+// ten seconds shrink to a twentieth. A longer gap is the operator thinking: it
+// lasts until the operator could have reacted — the daemon has folded what
+// was spooled, a finished turn is confirmed or has moved on, a block has its
+// banner — read from state.json as any reader would, so the replay keeps the
+// trace's meaning however loaded the machine is.
 func fakeClaude() error {
-	gap, err := time.ParseDuration(os.Getenv("BECKON_FAKE_GAP"))
-	if err != nil {
-		return err
-	}
 	b, err := os.ReadFile(os.Getenv("BECKON_FAKE_TRACE"))
 	if err != nil {
 		return err
@@ -71,13 +69,11 @@ func fakeClaude() error {
 		if !claudecode.Delivered(ev.Payload) {
 			continue
 		}
-		d := time.Duration((ev.DT - last) * float64(time.Second))
-		if d >= 10*time.Second {
-			d = gap
+		if d := time.Duration((ev.DT - last) * float64(time.Second)); d >= 10*time.Second {
+			settle(os.Getenv(paths.EnvStateDir), os.Getpid())
 		} else {
-			d /= 20
+			time.Sleep(d / 20)
 		}
-		time.Sleep(d)
 		last = ev.DT
 		cmd := exec.Command(bin, "hook")
 		cmd.Stdin = bytes.NewReader(ev.Payload)
@@ -93,6 +89,34 @@ func fakeClaude() error {
 		}
 	}
 	return sc.Err()
+}
+
+// settle waits, at most 10 s, until the daemon has folded the spool and the
+// session of pid has settled: not a finished turn awaiting confirmation, and,
+// when blocked, with its banner recorded.
+func settle(stateDir string, pid int) {
+	for end := time.Now().Add(10 * time.Second); time.Now().Before(end); time.Sleep(20 * time.Millisecond) {
+		if es, _ := spool.ListAll(spool.Dir(stateDir)); len(es) > 0 {
+			continue
+		}
+		// An empty spool means the snapshot holding every folded file is
+		// written: files go only after it.
+		snap, err := store.Read(store.Path(stateDir))
+		if err != nil {
+			continue
+		}
+		settled := true
+		for _, s := range snap.Sessions {
+			if s.PID != pid {
+				continue
+			}
+			_, banner := snap.Policy.Banners[s.Key]
+			settled = !s.Provisional && (s.State != "blocked" || banner)
+		}
+		if settled {
+			return
+		}
+	}
 }
 
 var (
@@ -160,7 +184,7 @@ func TestIntegrationFakeClaudeThroughHookIntoDaemon(t *testing.T) {
 
 	trace, _ := filepath.Abs("../../testdata/traces/I1-interactive/events.jsonl")
 	cl := exec.Command(os.Args[0], "-test.run=^$")
-	cl.Env = append(os.Environ(), "BECKON_FAKE_CLAUDE=1", "BECKON_FAKE_GAP=1250ms", "BECKON_FAKE_TRACE="+trace,
+	cl.Env = append(os.Environ(), "BECKON_FAKE_CLAUDE=1", "BECKON_FAKE_TRACE="+trace,
 		"BECKON_FAKE_BIN="+bin, "HOME="+home, paths.EnvStateDir+"="+stateDir)
 	if out, err := cl.CombinedOutput(); err != nil {
 		t.Fatalf("fake claude: %v\n%s", err, out)
