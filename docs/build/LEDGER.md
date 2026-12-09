@@ -16,8 +16,8 @@
 
 ```
 projectStatus:   IN_PROGRESS   # NOT_STARTED | IN_PROGRESS | BLOCKED | PAUSED | DONE
-nextTicket:      T3
-lastCompleted:   T2
+nextTicket:      T4
+lastCompleted:   T3
 blockedOn:       (nothing)
 pauseRequested:  false
 returnPass:      (none)             # comma-separated ticket ids only
@@ -28,13 +28,13 @@ dispatchTarget:  headless · worker=devin/claude-opus-5-5[1m]/high · window=1M 
 buildWorktree:   /Users/stevenvitali/claude-beckon-build
 buildBranchBase: stevenvitali/claude-beckon
 pinnedBaseSha:   d6c4fed9045ee281d5e7567c479b91ef1f73368d
-chainTip:        stevenvitali/claude-beckon-t2-hook-spool
+chainTip:        stevenvitali/claude-beckon-t3-init-hooks
 benchmarkSet:    N/A
 autonomy:        checkpoint
 mergePolicy:     AUTO-BOTTOM-UP           # NONE | OPERATOR | AUTO-BOTTOM-UP
 round:           1
 harness:         devin/claude-opus-5-5[1m]/headless   # optional: <harness>/<model-id>/<tier>
-updatedAt:       2026-12-09T16:31:32Z
+updatedAt:       2026-12-09T17:19:28Z
 ```
 
 ## OPEN FINDINGS
@@ -75,3 +75,4 @@ updatedAt:       2026-12-09T16:31:32Z
 - 2026-12-09 — T1 repair — ci: external — false retargeted(#1) cleared by fixing `external-state.sh` (agent-skills PR #20; operator decision 2026-12-09T15:31:18Z); re-read with the fixed script: `external: clean` (origin/main @d6c4fed ancestor of chainTip @4ac4c0e); PR #1 ci: pass (4 checks) · chainTip → stevenvitali/claude-beckon-t1-scaffold · next → T2 · harness: devin/claude-opus-5-5[1m]/headless
 - 2026-12-09 — T1 gate — operator pre-authorized in-order merges (GATE DECISIONS 2026-12-09T15:38:11Z, ext:merge-in-order, expires GATE-ACCEPT); mergePolicy → AUTO-BOTTOM-UP · chainTip → stevenvitali/claude-beckon-t1-scaffold · next → T2 · harness: devin/claude-opus-5-5[1m]/headless
 - 2026-12-09 — T2 done — branch stevenvitali/claude-beckon-t2-hook-spool · PR #3 · base stevenvitali/claude-beckon-t1-scaffold@42b5d9c · `hook` hot path (≤4 MiB stdin, 40 ms deadline, silent, exit 0), allowlisted enrichment + payload trim via claudecode.CaptureHook, internal/proc (sysctl, /proc), spool schema + reader API, CI hook gate, tools/trace-capture; ADR-005…007 · **Verify:** go test + -race green (73 tests), 6-target build+vet, Linux go1.23 container, all 95 trace payloads replayed, never-fail matrix (14 cases), strict gate p99 macOS 0.50 ms / Linux 0.83 ms in CI, 12 mutations caught, fuzz clean · **Deferrals:** opened D-T2-1 (H → T4); closed none · **Deviations:** internal/hook package + optional agent.HookCapturer (ADR-005); x/sys v0.35.0 for the go 1.23 floor (ADR-006); trim extends to prompt/tool_response (ADR-005); ~2.9k counted lines vs 1.4k budget, no compaction · external: PR #3 merged by SteveVitali 2026-12-09T16:30:38Z before this closeout (pre-auth excludes the ticket in progress; head = CI-green ee7cb11) · chainTip → stevenvitali/claude-beckon-t2-hook-spool · next → T3 · ci: pass #3@ee7cb11 (test (macos-latest) 48346228546; test (ubuntu-latest) 48346228546; windows-build 48346228546; lint 48346228546) · layer: fixture-verified · harness: devin/claude-opus-5-5[1m]/headless
+- 2026-12-09 — T3 done — branch stevenvitali/claude-beckon-t3-init-hooks · PR #4 · base stevenvitali/claude-beckon-t2-hook-spool@7b4757a (PR base main) · `init [--dry-run] [--force] [--uninstall]` / `uninstall [--dry-run]` for hooks: config-dir discovery (REQ-F-3, claude-as aware), settings.json resolved to the real file + de-duplicated, backup once, splice-only edit of the 12 REQ-CL-1 handlers (exact path + ["hook"]), uninstall prints cp/rm lines; internal/fileedit, agent.HookInstaller, the doctor step framework; ADR-008, ADR-009 · **Verify:** go test + -race green (113 tests, 43 new incl. a fuzz target), 6-target build+vet, go1.23.12 + Linux golang:1.23 container (non-root), FuzzEditHooks 246k execs clean, 20/21 mutations caught (survivor: the read-back guard call site; guard tested directly), real-binary smoke in a scratch HOME (init+uninstall byte-identical) · **Deferrals:** none opened; none closed (D-T2-1 stays with T4) · **Deviations:** internal/fileedit outside ADR-001 (ADR-009); optional HookInstaller seam (ADR-008); uninstall gains --dry-run; empty hooks/event left by removal is dropped (meaning-identical); ~1.7k counted non-test + ~1.5k test lines vs 1.1k budget, no compaction · external: expected chain-merged(T1,T2); PR #4 carries T2 closeout commits 61f1dd7, 7b4757a · chainTip → stevenvitali/claude-beckon-t3-init-hooks · next → T4 · ci: pass #4@5615271 (test (macos-latest) 48356375588; test (ubuntu-latest) 48356375588; windows-build 48356375588; lint 48356375588; macOS job re-run after a runner-less cancel) · layer: engineered · harness: devin/claude-opus-5-5[1m]/headless
