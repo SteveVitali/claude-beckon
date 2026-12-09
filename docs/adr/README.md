@@ -13,3 +13,5 @@ One row per ADR, numeric order. Regenerate with `build-memory adr-index`
 | [ADR-005](ADR-005-spool-record-schema-and-hook-pipeline.md) | Spool record schema and the hook pipeline | T2 | Accepted |
 | [ADR-006](ADR-006-proc-api-and-x-sys.md) | The internal/proc API and the golang.org/x/sys dependency | T2 | Accepted |
 | [ADR-007](ADR-007-trace-capture-tool.md) | The trace-capture tool | T2 | Accepted |
+| [ADR-008](ADR-008-install-step-framework.md) | The init / uninstall / doctor step framework | T3 | Accepted |
+| [ADR-009](ADR-009-settings-json-editing-and-config-dir-discovery.md) | Editing settings.json and discovering config dirs | T3 | Accepted |
