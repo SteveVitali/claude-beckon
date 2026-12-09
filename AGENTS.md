@@ -5,7 +5,7 @@ originating terminal, when a session needs input, finishes a turn, goes quiescen
 It also shows every session's true state at a glance. It joins the claude-readout / claude-hibernate / claude-as
 family and is published on `SteveVitali/homebrew-tap`.
 
-## Current phase: spec ratified (canonical v1.0); next is `decompose-spec` (see `docs/decomposition-prompt.md`). No product code yet
+## Current phase: decomposed into a 13-ticket chain (`docs/tickets/00_MANIFEST.md`); next is `orchestrate-build` SETUP. No product code yet
 
 The repo holds planning memory only, in the `synthesize-spec` / `build-memory` layout:
 
@@ -25,8 +25,8 @@ The repo holds planning memory only, in the `synthesize-spec` / `build-memory` l
 
 1. The planning ledger is frozen (`projectStatus: DONE`). Don't edit it; spec changes go through a spec amendment
    (decompose-spec's protocol), not the ledger.
-2. Next step: run `decompose-spec` with the run line in `docs/decomposition-prompt.md`. Then `orchestrate-build`
-   drives the tickets. The MVP (M1–M3) is a gate: dogfood it before M4.
+2. Next step: `orchestrate-build ledger=docs/build/LEDGER.md` (SETUP, then each ticket via `implement-spec`), or by
+   hand per `docs/tickets/00_MANIFEST.md`. GATE-G1 (MVP dogfood) stops the chain after T8.
 3. Never relitigate a decided Q row or a ⚑ constraint. Nothing cited that was not read.
 
 ## Operator decisions so far (details in the Q register)
@@ -48,3 +48,28 @@ ratified.
 - terminal-notifier 3.1 is installed, registered with LaunchServices and authorised on this Mac (note 14).
 - Interactive Claude Code blocks a bare `sleep N` Bash call; use `for i in …; do …; sleep 5; done` in spikes.
 - Every timestamp written to `docs/` comes from `date -u` at that moment, never an estimate.
+
+## Build memory
+
+This repo uses committed build memory (agent-skills `build-memory` v2). If you are running a
+build ticket, read these first:
+
+- **`docs/tickets/DEFERRALS.md` — read it first, every run.** It is the append-only ledger of
+  owed work. If your ticket (or a landed prerequisite) unblocks an `OPEN` row, closing it is
+  part of your run. Never delete a row; a deferral not in the file did not happen. *(Critical
+  Gotcha: skipping this is how obligations silently vanish between sessions.)*
+- **`docs/tickets/00_MANIFEST.md`** — the ticket chain: the authoritative order, the four
+  build rules, the requirement-ID index. A human can drive the chain from it alone.
+- **`docs/build/LEDGER.md`** — the machine state (`nextTicket`, `chainTip`, gate decisions).
+  `orchestrate-build` and `drive-build.sh` parse it.
+- **`docs/build/`** — the record of what happened: `runs/<ID>.md` (per-ticket run ledgers),
+  `pr/<ID>.md` (PR bodies), `BUILD_INDEX.md` (one row per landed ticket), `readouts/` (gates).
+- **`docs/adr/`** — decision records; `README.md` is generated (`build-memory adr-index`) —
+  never hand-edit it.
+
+Rules that hold across the build: contracts and history are **append-only** (amend by adding a
+dated note or a new ADR, never by rewriting a landed file); PRs **stack** (each ticket forks
+from the previous ticket's branch); a **gate is a pause, not a block**; **secrets never** enter
+any ledger (record `provided: yes/no`); every date comes from `date -u`. Validate with
+`bash <skills>/build-memory/scripts/check-build-memory.sh .`, and before a closeout commit with
+`check-build-memory.sh . --staged` (history mode: protected records only gain lines, at their ends).

@@ -11,3 +11,6 @@
 | `OUTLINE_TRACE.md` | living | Brief obligations → spec sections |
 | `claude-beckon-plan.md` | historical sketch | Plan draft 3; superseded by the spec where they differ |
 | `../testdata/traces/` | fixtures | Sanitised Phase 0 hook + registry traces |
+| `decomposition-prompt.md` → `tickets/` | historical | Ticket contracts + `00_MANIFEST.md` (the chain) + `DEFERRALS.md` (append-only) |
+| `build/` | historical | Build memory: `LEDGER.md` (machine state), `BUILD_INDEX.md`, runs, readouts |
+| `adr/` | append-only (`README.md` generated) | Decision records |
