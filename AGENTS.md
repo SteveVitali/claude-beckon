@@ -48,6 +48,8 @@ ratified.
 - terminal-notifier 3.1 is installed, registered with LaunchServices and authorised on this Mac (note 14).
 - Interactive Claude Code blocks a bare `sleep N` Bash call; use `for i in …; do …; sleep 5; done` in spikes.
 - Every timestamp written to `docs/` comes from `date -u` at that moment, never an estimate.
+- CI's lint runs the go.mod toolchain's gofmt (Go 1.23), which can disagree with a newer local gofmt on comment
+  alignment: check with `$(GOTOOLCHAIN=go1.23.12 go env GOROOT)/bin/gofmt -l .` before pushing.
 
 ## Build memory
 

@@ -65,14 +65,21 @@ var golden = map[string]struct {
 		"new:idle working blocked:permission working background working done finished exited", 0},
 	"I1-interactive": {agent.Interactive, strings.Join([]string{
 		"new:idle",
-		"working done finished", // I1 plain
-		"working blocked:permission working done finished", // I2 permission (cleared by registry busy)
-		"working blocked:question working done finished",   // I3 AskUserQuestion
-		"working done finished",                            // I4 (no tool call)
-		"working done finished",                            // I4 foreground loop
-		"working background working done finished",         // I5 background shell → task-notification turn
-		"working idle",                                     // I7 Esc interrupt: closed by the registry
-		"clear exited",                                     // I8 /clear, then /exit
+		// I1 plain
+		"working done finished",
+		// I2 permission (cleared by the registry's busy reading)
+		"working blocked:permission working done finished",
+		// I3 AskUserQuestion
+		"working blocked:question working done finished",
+		// I4: a turn with no tool call, then a foreground loop
+		"working done finished",
+		"working done finished",
+		// I5 background shell, then the task-notification turn
+		"working background working done finished",
+		// I7 Esc interrupt: closed by the registry
+		"working idle",
+		// I8 /clear, then /exit
+		"clear exited",
 	}, " "), 0},
 }
 
