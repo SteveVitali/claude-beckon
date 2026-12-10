@@ -34,6 +34,10 @@ type Adapter struct {
 	// claude is the claude executable `agents --json` runs; empty means
 	// found on PATH, then ~/.local/bin/claude.
 	claude string
+	// claudeAs is the claude-as executable background attach runs, when
+	// claudeAsSet; otherwise it is found on PATH or in the usual places.
+	claudeAs    string
+	claudeAsSet bool
 	// agentsTimeout bounds one `claude agents --json` run.
 	agentsTimeout time.Duration
 	// managed is the managed settings file doctor reads; empty reads none.
@@ -85,10 +89,6 @@ func New(opts ...Option) *Adapter {
 }
 
 func (*Adapter) ID() string { return ID }
-
-func (*Adapter) AttachCommand(agent.SessionRef) ([]string, error) {
-	return nil, agent.ErrNotImplemented
-}
 
 func (a *Adapter) homeDir() string {
 	if a.home != "" {

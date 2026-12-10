@@ -81,3 +81,7 @@ func versionAtLeast(v string, min []int) bool {
 	}
 	return true
 }
+
+// VersionAtLeast reports whether the dotted version v is at least min; an
+// unreadable version is not.
+func VersionAtLeast(v string, min []int) bool { return v != "" && versionAtLeast(v, min) }

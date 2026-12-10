@@ -11,8 +11,10 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/SteveVitali/claude-beckon/internal/agent/claudecode"
 	"github.com/SteveVitali/claude-beckon/internal/config"
 	"github.com/SteveVitali/claude-beckon/internal/doctor"
+	"github.com/SteveVitali/claude-beckon/internal/focus"
 	"github.com/SteveVitali/claude-beckon/internal/notify"
 	"github.com/SteveVitali/claude-beckon/internal/proc"
 	"github.com/SteveVitali/claude-beckon/internal/state"
@@ -27,6 +29,11 @@ type macTools struct {
 	lsregister string
 	// iterm2 is iTerm2's Info.plist, for doctor (REQ-B-2).
 	iterm2 string
+	// open, ps and apps are what focus runs and reads (T8); agentOpts
+	// configure the agent that builds a background session's attach command.
+	open, ps  string
+	apps      focus.Apps
+	agentOpts []claudecode.Option
 }
 
 // testWait is how long `notify --test` waits for terminal-notifier: long

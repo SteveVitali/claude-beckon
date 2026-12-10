@@ -83,12 +83,14 @@ const (
 
 // SessionRef identifies one live session: the agent's config dir, its process
 // (pid + start time, REQ-A-16) and the agent's current session id, which may
-// rotate within one live session.
+// rotate within one live session. Job is a background session's job id,
+// which AttachCommand needs (T8, ADR-018).
 type SessionRef struct {
 	ConfigDir string    `json:"config_dir"`
 	PID       int       `json:"pid"`
 	Start     time.Time `json:"start"`
 	SessionID string    `json:"session,omitempty"`
+	Job       string    `json:"job,omitempty"`
 }
 
 // ToolUse is one tool call.

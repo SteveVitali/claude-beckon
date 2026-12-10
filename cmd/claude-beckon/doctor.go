@@ -17,6 +17,7 @@ import (
 	"github.com/SteveVitali/claude-beckon/internal/config"
 	"github.com/SteveVitali/claude-beckon/internal/daemon"
 	"github.com/SteveVitali/claude-beckon/internal/doctor"
+	"github.com/SteveVitali/claude-beckon/internal/focus"
 	"github.com/SteveVitali/claude-beckon/internal/paths"
 	"github.com/SteveVitali/claude-beckon/internal/spool"
 	"github.com/SteveVitali/claude-beckon/internal/state"
@@ -96,6 +97,7 @@ func (g *globals) runDoctor(out io.Writer, asJSON, fix bool) error {
 		res.Checks = append(res.Checks, doctor.ITerm2{App: g.mac.iterm2, Plutil: doctor.PlutilPath,
 			Prefs: filepath.Join(g.home, "Library", "Preferences", "com.googlecode.iterm2.plist")}.Check()...)
 	}
+	res.Checks = append(res.Checks, g.focusChecks(cfg)...)
 	res.Checks = append(res.Checks, g.spoolChecks()...)
 	failed := slices.ContainsFunc(res.Checks, func(f doctor.Finding) bool { return f.Status == doctor.Fail })
 	if asJSON {
@@ -280,4 +282,18 @@ func (g *globals) spoolChecks() []doctor.Finding {
 		bf.Status, bf.Evidence = doctor.Warn, plural(len(bad), "unreadable event file")+" moved to "+filepath.Join(sp, "bad")
 	}
 	return []doctor.Finding{w, b, bf}
+}
+
+// focusChecks are the focus adapters' rows (REQ-CL-8, REQ-D-12), on macOS.
+func (g *globals) focusChecks(cfg config.Config) []doctor.Finding {
+	if g.mac == nil || g.goos != "darwin" {
+		return nil
+	}
+	v, _ := g.loadView(cfg)
+	f, _ := g.focuser(cfg, v.sessions)
+	main := f.MainTerminal()
+	if cfg.Focus.AttachTerminal == "auto" {
+		main = "auto → " + main
+	}
+	return focus.Checks(g.mac.apps, focus.LoadRecord(paths.StateDir(g.env, g.home)), main)
 }

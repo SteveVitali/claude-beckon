@@ -15,6 +15,7 @@ import (
 	"github.com/SteveVitali/claude-beckon/internal/agent"
 	"github.com/SteveVitali/claude-beckon/internal/agent/claudecode"
 	"github.com/SteveVitali/claude-beckon/internal/daemon"
+	"github.com/SteveVitali/claude-beckon/internal/focus"
 	"github.com/SteveVitali/claude-beckon/internal/notify"
 	"github.com/SteveVitali/claude-beckon/internal/paths"
 	"github.com/SteveVitali/claude-beckon/internal/platform"
@@ -82,7 +83,8 @@ func osGlobals() *globals {
 	var mac *macTools
 	if runtime.GOOS == "darwin" {
 		mac = &macTools{search: notify.SearchPath(home, paths.OSEnv), osascript: notify.OsascriptPath,
-			lsregister: notify.LsregisterPath, iterm2: "/Applications/iTerm.app/Contents/Info.plist"}
+			lsregister: notify.LsregisterPath, iterm2: "/Applications/iTerm.app/Contents/Info.plist",
+			open: focus.OpenPath, ps: focus.PSPath, apps: focus.DefaultApps(home)}
 	}
 	return &globals{env: paths.OSEnv, home: home, goos: runtime.GOOS, uid: os.Getuid(),
 		managed: claudecode.ManagedSettingsPath(runtime.GOOS), mac: mac,
@@ -145,7 +147,7 @@ func newRootCmd(g *globals) *cobra.Command {
 	root.AddCommand(newInitCmds(g)...)
 	root.AddCommand(stubCommands()...)
 	root.AddCommand(newStatusCmd(g), newDaemonCmd(g), newConfigCmd(g), newVersionCmd(), newHookCmd(g),
-		newNotifyCmd(g), newDoctorCmd(g))
+		newNotifyCmd(g), newDoctorCmd(g), newFocusCmd(g))
 	return root
 }
 
