@@ -89,22 +89,32 @@ func (g *globals) daemonOptions(exe string, stderr io.Writer) daemon.Options {
 	if g.goos == "linux" && g.linux != nil {
 		label = serviceUnit(g.linux.cgroup)
 	}
-	n := g.delivery(cfg, exe)
-	withClick(n, g.clickFocus(exe), notify.IDFilePath(paths.StateDir(g.env, g.home)))
+	w := g.wiring(cfg, exe)
 	o := daemon.Options{
 		StateDir:   paths.StateDir(g.env, g.home),
 		LoadConfig: func() (config.Config, config.Report) { return g.loadConfig() },
-		Agents:     newAgents(g.agentOptions(cfg, exe)...),
-		Notifier:   n, Alive: g.alive, Now: g.now,
+		Agents:     w.Agents, Notifier: w.Notifier, Suppress: w.Suppress, Presence: w.Presence,
+		Rewire: func(cfg config.Config) daemon.Wiring { return g.wiring(cfg, exe) },
+		Alive:  g.alive, Now: g.now,
 		Exe: exe, Version: version, PID: os.Getpid(), Service: label, Stderr: stderr,
-	}
-	if p := g.presence(cfg); p != nil {
-		o.Suppress, o.Presence = p, p
 	}
 	if g.usage != nil {
 		o.Usage = func() any { return g.usage() }
 	}
 	return o
+}
+
+// wiring is what the daemon builds from the configuration: at start, and
+// again when a reload changes [notifier], sources.config_dirs or [focus]
+// (REQ-CF-3, ADR-028).
+func (g *globals) wiring(cfg config.Config, exe string) daemon.Wiring {
+	n := g.delivery(cfg, exe)
+	withClick(n, g.clickFocus(exe), notify.IDFilePath(paths.StateDir(g.env, g.home)))
+	w := daemon.Wiring{Notifier: n, Agents: newAgents(g.agentOptions(cfg, exe)...)}
+	if p := g.presence(cfg); p != nil {
+		w.Suppress, w.Presence = p, p
+	}
+	return w
 }
 
 func (g *globals) daemonRun(stderr io.Writer) error {
@@ -151,7 +161,7 @@ func (g *globals) daemonStop(out io.Writer) error {
 		return err
 	}
 	stopped, err := g.service(exe).Stop()
-	if errors.Is(err, daemon.ErrBrewManaged) {
+	if errors.Is(err, daemon.ErrBrewManaged) || errors.Is(err, daemon.ErrForeignUnit) {
 		return refused(err)
 	}
 	if err != nil {
@@ -204,21 +214,38 @@ func (g *globals) daemonStatus(out io.Writer, asJSON bool) error {
 		fmt.Fprintf(out, "commands waiting in the spool: %d\n", st.Daemon.Pending)
 	}
 	for _, l := range st.Services {
-		state := "not installed"
-		switch {
-		case l.Loaded && l.PID > 0:
-			state = fmt.Sprintf("loaded, pid %d", l.PID)
-		case l.Loaded:
-			state = "loaded, not running"
-		case l.Installed:
-			state = "installed, not loaded"
-		}
-		if g.goos != "darwin" {
-			state = "launchd is macOS only"
-		}
-		fmt.Fprintf(out, "service %s: %s\n", l.Label, state)
+		fmt.Fprintf(out, "service %s: %s\n", l.Label, serviceState(g.goos, l))
 	}
 	return nil
+}
+
+// serviceState is one service's state as `daemon status` prints it: a
+// launchd label on macOS, the systemd user unit on Linux (REQ-PL-2), whose
+// Loaded is the unit's ActiveState being active.
+func serviceState(goos string, l daemon.LabelStatus) string {
+	switch goos {
+	case "darwin":
+		switch {
+		case l.Loaded && l.PID > 0:
+			return fmt.Sprintf("loaded, pid %d", l.PID)
+		case l.Loaded:
+			return "loaded, not running"
+		case l.Installed:
+			return "installed, not loaded"
+		}
+	case "linux":
+		switch {
+		case l.Loaded && l.PID > 0:
+			return fmt.Sprintf("active, pid %d", l.PID)
+		case l.Loaded:
+			return "active"
+		case l.Installed:
+			return "installed, not active"
+		}
+	default:
+		return "no daemon service on " + goos
+	}
+	return "not installed"
 }
 
 // presenceTimeout bounds one terminal presence read: a slow answer must not

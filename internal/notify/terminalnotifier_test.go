@@ -221,8 +221,9 @@ func TestRemoveAndList(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []Listed{{key, "Needs your permission · Bash", time.Date(2026, 12, 9, 6, 47, 19, 0, time.UTC)},
-		{HealthKey, "Hooks missing", time.Date(2026, 12, 9, 7, 0, 0, 0, time.UTC)}}
+	// terminal-notifier lists delivery times to the second (CAP.3, seam S2)
+	want := []Listed{{key, "Needs your permission · Bash", time.Date(2026, 12, 9, 6, 47, 19, 0, time.UTC), time.Second},
+		{HealthKey, "Hooks missing", time.Date(2026, 12, 9, 7, 0, 0, 0, time.UTC), time.Second}}
 	if !slices.Equal(ls, want) {
 		t.Errorf("list %+v", ls)
 	}

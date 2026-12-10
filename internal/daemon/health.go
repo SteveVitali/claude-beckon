@@ -22,13 +22,7 @@ import (
 // the answer on a later step.
 func (d *Daemon) checkHooks(now time.Time) {
 	d.lastHealth = now
-	if c, ok := d.opt.Notifier.(notify.Checker); ok && !d.checking {
-		if d.notifierCheck == nil {
-			d.notifierCheck = make(chan string, 1)
-		}
-		d.checking = true
-		go func(ch chan<- string) { ch <- c.Check() }(d.notifierCheck)
-	}
+	d.checkNotifier()
 	if d.opt.Exe == "" {
 		return
 	}
@@ -36,6 +30,17 @@ func (d *Daemon) checkHooks(now time.Time) {
 		b := notify.Banner{Title: "claude-beckon", Subtitle: "Hooks missing",
 			Body: "beckon's hooks are gone from " + f + "; run `claude-beckon init`"}
 		d.pol.Health("hooks "+f, b, now)
+	}
+}
+
+// checkNotifier starts a notifier check off the loop unless one runs.
+func (d *Daemon) checkNotifier() {
+	if c, ok := d.opt.Notifier.(notify.Checker); ok && !d.checking {
+		if d.notifierCheck == nil {
+			d.notifierCheck = make(chan string, 1)
+		}
+		d.checking = true
+		go func(ch chan<- string) { ch <- c.Check() }(d.notifierCheck)
 	}
 }
 
@@ -47,6 +52,14 @@ func (d *Daemon) notifierHealth(now time.Time) {
 	select {
 	case p := <-d.notifierCheck:
 		d.checking = false
+		d.closeRetired()
+		if d.checkStale {
+			// the check was of an adapter a reload replaced: its answer is
+			// not about the current one, which is checked now instead
+			d.checkStale = false
+			d.checkNotifier()
+			return
+		}
 		if p != "" {
 			d.pol.Health("notifier", notify.Banner{Title: "claude-beckon", Subtitle: "Notifications need you", Body: p}, now)
 		}

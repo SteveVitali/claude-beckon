@@ -88,13 +88,13 @@ The daemon runs once per user. There are two ways to start it at login:
   LaunchAgent, keep that one: with both loaded, `doctor` FAILs and the second daemon is refused and retried every
   10 s until `brew services stop claude-beckon`.
 
-**On Linux, use one or the other — `init`'s unit is the one to use.** `init` cannot see Homebrew's systemd unit
-(`homebrew.claude-beckon.service`), so both can be installed. Only one daemon ever runs, because the second is
-refused on the daemon lock: with `brew services start` after `init`, Homebrew's unit is restarted and refused until
-systemd gives up, and `doctor` reports `claude-beckon.service` running the daemon; with `init` after
-`brew services start`, `init`'s unit is refused and stays failed (`doctor` warns) while Homebrew's runs the daemon.
-To switch to Homebrew's: `systemctl --user disable --now claude-beckon.service`, then `brew services start
-claude-beckon`.
+**On Linux, use one or the other — `init`'s unit is the one to use.** While Homebrew's systemd unit
+(`homebrew.claude-beckon.service`) runs the daemon, `init` sees it and installs no `claude-beckon.service` of its
+own, `doctor` reports it, and `daemon stop` tells you to stop it with `brew services stop claude-beckon`. With
+`brew services start` after `init`, Homebrew's unit is refused on the daemon lock and restarted on failure until
+systemd's start limit stops it, and `doctor` reports `claude-beckon.service` running the daemon. Only one daemon
+ever runs. To switch to Homebrew's: `systemctl --user disable --now claude-beckon.service`, then `brew services
+start claude-beckon`.
 
 ## Commands
 
@@ -160,10 +160,12 @@ clicking one goes to it. beckon never installs SwiftBar or xbar itself.
 
 Every key is optional: with no file, the defaults apply. `claude-beckon config edit` opens
 `${XDG_CONFIG_HOME:-~/.config}/claude-beckon/config.toml`; `config dump` prints every key with its value;
-`config validate` reports problems by file and key. The daemon picks up changes to `[notify]` and
-`sources.registry_poll` without a restart (an invalid file keeps the last good configuration, and `doctor` says
-why); after changing anything else, restart it with `claude-beckon daemon stop` and `claude-beckon daemon start`
-(`brew services restart claude-beckon` when Homebrew runs it).
+`config validate` reports problems by file and key. The daemon applies every change without a restart: `[notify]`
+and the poll intervals at once, a changed `[notifier]` by switching its delivery adapter, `sources.config_dirs` by
+listing the new dirs, and `[focus]` for its presence check (an invalid file keeps the last good configuration, and
+`doctor` says why). A banner already showing is replaced or removed through the new adapter where it can reach it (osascript cannot
+remove banners, so after a switch to it the old ones stay until macOS clears them). `[status]` and `[focus]` are
+read by each `status` and `focus` run. Environment overrides take effect when the daemon starts.
 
 ```toml
 [notify]

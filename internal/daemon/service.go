@@ -272,7 +272,8 @@ func (s Service) Check() []doctor.Finding {
 		case 1:
 			f.Evidence = up[0] + " is loaded"
 		default:
-			f.Status, f.Evidence = doctor.Fail, "both "+Label+" and "+BrewLabel+" are loaded; only one daemon runs, the other is refused"
+			f.Status, f.Evidence = doctor.Fail, "both "+Label+" and "+BrewLabel+" are loaded; only one daemon runs, the other is refused "+
+				"and retried by launchd every 10 s: keep one (`brew services stop claude-beckon` keeps "+Label+")"
 		}
 		out = append(out, f)
 	}
@@ -340,6 +341,10 @@ func (s Service) Restart() (string, error) {
 	}
 	if s.GOOS == "linux" {
 		if active, _, _ := s.unitState(); !running(active) {
+			if h := s.foreign(); h.PID != 0 {
+				return "", fmt.Errorf("%w: the daemon is %s's (pid %d): run `brew services restart claude-beckon` for Homebrew's, else `systemctl --user restart %s`",
+					ErrForeignUnit, h.Service, h.PID, h.Service)
+			}
 			return "", errors.New("the daemon was not started by the service " + Unit + ": stop it, then run `claude-beckon daemon start`")
 		}
 		return s.unitControl("restart")
@@ -359,6 +364,10 @@ func (s Service) Restart() (string, error) {
 // ErrBrewManaged is Stop's refusal while Homebrew's service runs the daemon.
 var ErrBrewManaged = errors.New("the daemon is Homebrew's service " + BrewLabel + ": run `brew services stop claude-beckon`")
 
+// ErrForeignUnit is Stop's refusal on Linux while another service manager's
+// unit runs the daemon (IsUnit): signalling it would fight that manager.
+var ErrForeignUnit = errors.New("another service manager runs the daemon")
+
 // Stop stops the service (`daemon stop`). stopped is false when no service of
 // ours is loaded: a daemon run by hand is the caller's to signal.
 func (s Service) Stop() (stopped bool, err error) {
@@ -367,6 +376,10 @@ func (s Service) Stop() (stopped bool, err error) {
 	}
 	if s.GOOS == "linux" {
 		if active, _, _ := s.unitState(); !running(active) {
+			if h := s.foreign(); h.PID != 0 {
+				return false, fmt.Errorf("%w: the daemon is %s's (pid %d): run `brew services stop claude-beckon` for Homebrew's (or it starts again at your next login), else `systemctl --user stop %s`",
+					ErrForeignUnit, h.Service, h.PID, h.Service)
+			}
 			return false, nil
 		}
 		_, err := s.unitControl("stop")

@@ -61,6 +61,9 @@ type Listed struct {
 	Key      string    `json:"key"`
 	Subtitle string    `json:"subtitle"`
 	At       time.Time `json:"at"`
+	// Precision is how coarse At is: the banner was delivered in
+	// [At, At+Precision). terminal-notifier lists times to the second.
+	Precision time.Duration `json:"precision,omitempty"`
 }
 
 // Reserved banner groups (Appendix D) beside the per-session keys.
@@ -119,7 +122,7 @@ func (f *Fake) Post(b Banner) error {
 	if f.showing == nil {
 		f.showing = map[string]Listed{}
 	}
-	f.showing[b.Key] = Listed{b.Key, b.Subtitle, at}
+	f.showing[b.Key] = Listed{Key: b.Key, Subtitle: b.Subtitle, At: at}
 	return nil
 }
 

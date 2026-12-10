@@ -14,8 +14,9 @@
 #   --init-first        run `claude-beckon init` before `brew services start` (the
 #                       order README's Linux warning is about): one daemon must remain,
 #                       run by init's claude-beckon.service
-#   --init-after        macOS: after doctor, run `claude-beckon init`, which must see
-#                       Homebrew's service and install no LaunchAgent (REQ-F-9)
+#   --init-after        after doctor, run `claude-beckon init`, which must see Homebrew's
+#                       service and install no service of its own (REQ-F-9): no LaunchAgent
+#                       on macOS, no claude-beckon.service on Linux (ADR-027)
 #   --doctor-must-pass  exit 1 when doctor FAILs a check (otherwise it is reported)
 #   --allow-fail CHECK  with --doctor-must-pass, a FAIL of this one doctor check is reported
 #                       as an exception of the machine and not counted (e.g. `notifier` on
@@ -130,7 +131,13 @@ if [ "$init_first" -eq 1 ]; then
 elif [ "$os" = Darwin ]; then
   want_service="homebrew.mxcl.claude-beckon"
 else
-  want_service=""
+  # the formula pins `name linux: "homebrew.claude-beckon"`; the daemon reads
+  # its unit from its cgroup (ADR-027). v1.0.0 recorded init's unit only, so
+  # a smoke of the published 1.0.0 checks one daemon, not the unit it names.
+  case "$v" in
+    "claude-beckon 1.0.0 "*) want_service="" ;;
+    *) want_service="homebrew.claude-beckon.service" ;;
+  esac
 fi
 
 step "brew services start claude-beckon"
@@ -159,6 +166,21 @@ if [ -n "$want_service" ]; then
     die "the daemon does not run under $want_service"
   fi
 fi
+if [ "$os" = Linux ] && [ "$init_first" -eq 1 ]; then
+  # Homebrew's unit cannot say RestartPreventExitStatus=2: its refused daemon
+  # (exit 2) is restarted on failure until systemd's start limit stops it. It
+  # must stop, not retry for ever (ADR-027): the restart count is the same
+  # 15 s apart.
+  unit=homebrew.claude-beckon.service
+  sleep 10
+  logged systemctl --user show --property=ActiveState,SubState,Result,NRestarts "$unit" || true
+  r1="$(systemctl --user show --property=NRestarts --value "$unit")"
+  sleep 15
+  logged systemctl --user show --property=ActiveState,SubState,Result,NRestarts "$unit" || true
+  r2="$(systemctl --user show --property=NRestarts --value "$unit")"
+  say "Homebrew's unit restarts: $r1, then $r2 15 s later"
+  [ "$r1" = "$r2" ] || die "Homebrew's unit keeps restarting the refused daemon ($r1 → $r2)"
+fi
 
 step "claude-beckon doctor"
 logged "$bin" doctor || true
@@ -186,15 +208,20 @@ else
 fi
 
 if [ "$init_after" -eq 1 ]; then
-  step "claude-beckon init (after brew services): no LaunchAgent of its own"
+  step "claude-beckon init (after brew services): no service of its own"
   mkdir -p "$HOME/.claude"
   [ -f "$HOME/.claude/settings.json" ] || printf '{}\n' >"$HOME/.claude/settings.json"
   logged env CLAUDE_BECKON_NO_NOTIFY=1 "$bin" init || say "init exited non-zero"
-  agent="$HOME/Library/LaunchAgents/com.claude-beckon.daemon.plist"
+  if [ "$os" = Darwin ]; then
+    agent="$HOME/Library/LaunchAgents/com.claude-beckon.daemon.plist"
+    defer="Homebrew's service homebrew.mxcl.claude-beckon runs the daemon"
+  else
+    agent="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user/claude-beckon.service"
+    defer="homebrew.claude-beckon.service runs the daemon"
+  fi
   [ ! -e "$agent" ] || die "init installed $agent beside Homebrew's service (REQ-F-9)"
-  grep -q "Homebrew's service homebrew.mxcl.claude-beckon runs the daemon" "$out_dir/last.txt" ||
-    die "init did not say it defers to Homebrew's service"
-  say "init: deferred to Homebrew's service, no LaunchAgent written"
+  grep -q "$defer" "$out_dir/last.txt" || die "init did not say it defers to Homebrew's service"
+  say "init: deferred to Homebrew's service, no service of its own written"
   step "claude-beckon doctor (after init)"
   logged "$bin" doctor || say "doctor exited non-zero"
 fi

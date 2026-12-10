@@ -320,3 +320,92 @@ func TestFocusOnLinux(t *testing.T) {
 		t.Errorf("doctor's last focus: %+v", d.Checks)
 	}
 }
+
+// REQ-PL-2 (CAP.1 seam S4): on Linux `daemon status` reports the systemd user
+// unit's real state, never launchd's; elsewhere it says there is no service.
+func TestLinuxDaemonStatus(t *testing.T) {
+	r := newLinuxRig(t, "0.8.3")
+	if res := r.run("daemon", "status"); res.code != 0 || res.stdout != "daemon: not running\nservice "+daemon.Unit+": not installed\n" {
+		t.Errorf("before init: %+v", res)
+	}
+	r.run("init")
+	if res := r.run("daemon", "status"); res.code != 0 || !strings.Contains(res.stdout, "service "+daemon.Unit+": active\n") {
+		t.Errorf("after init: %+v", res)
+	}
+	r.sd.active = "failed"
+	if res := r.run("daemon", "status"); res.code != 0 || !strings.Contains(res.stdout, "service "+daemon.Unit+": installed, not active\n") {
+		t.Errorf("unit failed: %+v", res)
+	}
+	for _, c := range []struct {
+		goos string
+		l    daemon.LabelStatus
+		want string
+	}{
+		{"linux", daemon.LabelStatus{Installed: true, Loaded: true, PID: 31}, "active, pid 31"},
+		{"darwin", daemon.LabelStatus{Installed: true, Loaded: true, PID: 31}, "loaded, pid 31"},
+		{"darwin", daemon.LabelStatus{Installed: true}, "installed, not loaded"},
+		{"windows", daemon.LabelStatus{}, "no daemon service on windows"},
+	} {
+		if got := serviceState(c.goos, c.l); got != c.want {
+			t.Errorf("serviceState(%s, %+v) = %q, want %q", c.goos, c.l, got, c.want)
+		}
+	}
+}
+
+// `daemon stop` under Homebrew's unit is refused (exit 2, REQ-CL-6) with the
+// command that stops it, and signals nothing (ADR-027).
+func TestLinuxDaemonStopUnderHomebrew(t *testing.T) {
+	const brew = "homebrew.claude-beckon.service"
+	r := newLinuxRig(t, "0.8.3")
+	os.MkdirAll(r.stateDir, 0o700)
+	lock, err := daemon.Acquire(filepath.Join(r.stateDir, daemon.LockName), daemon.Holder{PID: 3191, Service: brew})
+	if err != nil {
+		t.Fatal(err)
+	}
+	res := r.run("daemon", "stop")
+	if res.code != 2 || !strings.Contains(res.stderr, "systemctl --user stop "+brew) || !strings.Contains(res.stderr, "brew services stop claude-beckon") {
+		t.Errorf("daemon stop under %s: %+v", brew, res)
+	}
+	// its daemon gone, its unit still installed: doctor --fix neither
+	// installs nor starts init's unit beside it
+	lock.Release()
+	if err := store.Write(store.Path(r.stateDir), &store.Snapshot{Daemon: store.Daemon{PID: 3191, Service: brew}}); err != nil {
+		t.Fatal(err)
+	}
+	units := filepath.Join(r.home, ".config", "systemd", "user")
+	os.MkdirAll(units, 0o755)
+	os.WriteFile(filepath.Join(units, brew), []byte("[Service]\n"), 0o644)
+	r.sd.calls = nil
+	res = r.run("doctor", "--fix")
+	for _, c := range r.sd.calls {
+		if strings.Contains(c, "start") || strings.Contains(c, "enable") {
+			t.Errorf("doctor --fix ran systemctl %s", c)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(units, daemon.Unit)); err == nil || !strings.Contains(res.stdout, brew+" ran the last daemon and is still installed") ||
+		strings.Contains(res.stdout, "start the daemon:") {
+		t.Errorf("doctor --fix after %s stopped: unit file %v\n%s%s", brew, err, res.stdout, res.stderr)
+	}
+}
+
+// The daemon's lock names the claude-beckon unit that started it, init's or
+// Homebrew's (ADR-027), from its cgroup; a terminal's cgroup names none.
+func TestServiceUnitFromCgroup(t *testing.T) {
+	dir := t.TempDir()
+	for line, want := range map[string]string{
+		"0::/user.slice/user-1000.slice/user@1000.service/app.slice/" + daemon.Unit:                       daemon.Unit,
+		"0::/user.slice/user-1000.slice/user@1000.service/app.slice/homebrew.claude-beckon.service":       "homebrew.claude-beckon.service",
+		"0::/user.slice/user-1000.slice/user@1000.service/app.slice/gnome-terminal-server.service":        "",
+		"0::/user.slice/user-1000.slice/session-3.scope":                                                  "",
+		"0::/user.slice/user-1000.slice/user@1000.service/app.slice/app-org.gnome.Terminal.slice/x.scope": "",
+	} {
+		f := filepath.Join(dir, "cgroup")
+		os.WriteFile(f, []byte(line+"\n"), 0o600)
+		if got := serviceUnit(f); got != want {
+			t.Errorf("serviceUnit(%s) = %q, want %q", line, got, want)
+		}
+	}
+	if got := serviceUnit(filepath.Join(dir, "none")); got != "" {
+		t.Errorf("no cgroup file: %q", got)
+	}
+}

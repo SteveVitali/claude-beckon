@@ -69,7 +69,7 @@ computes the state itself and says so under the table.
 | Complaint | What to check in `doctor` | Fix |
 |---|---|---|
 | "No notification at all" | `hooks <config dir>` rows; `daemon`; `notifier authorization` | `claude-beckon init` for missing hooks (or `doctor --fix`); `claude-beckon daemon start`; allow terminal-notifier in System Settings > Notifications |
-| "No notification for one session" | is it headless (`status --all` indents it)? a profile dir `init` did not find (a `~/.claude-<name>` dir counts only with a `.claude-as` marker, `sessions/` or `projects/`)? | headless sessions never notify; add the dir to `sources.config_dirs`, restart the daemon and re-run `init` |
+| "No notification for one session" | is it headless (`status --all` indents it)? a profile dir `init` did not find (a `~/.claude-<name>` dir counts only with a `.claude-as` marker, `sessions/` or `projects/`)? | headless sessions never notify; add the dir to `sources.config_dirs` (the daemon picks it up) and re-run `init` |
 | "Finished turns don't notify" | `config dump`: `notify.turn_done`, `notify.min_turn` | turns shorter than `min_turn` (30 s) are skipped on purpose |
 | "The click does nothing" | `focus automation`, `focus last`, `focus <terminal>` | allow terminal-notifier under System Settings > Privacy & Security > Automation; some terminals are app-level only (see docs/CAPABILITIES.md) |
 | "Banners have no text" | `notifier previews` | set Show previews to Always for terminal-notifier |
@@ -79,8 +79,9 @@ computes the state itself and says so under the table.
 ## Configuration
 
 TOML at `${XDG_CONFIG_HOME:-~/.config}/claude-beckon/config.toml`; every key is optional. `config dump` prints
-the resolved configuration and `config validate` reports problems. The daemon applies changes to `[notify]` and
-`sources.registry_poll` without a restart; anything else needs `claude-beckon daemon stop` then `daemon start`. Environment overrides: `CLAUDE_BECKON_CONFIG`, `CLAUDE_BECKON_CONFIG_DIRS`, `CLAUDE_BECKON_STATE_DIR`,
+the resolved configuration and `config validate` reports problems. The daemon applies every change without a
+restart (a changed `[notifier]` switches the delivery adapter; new `sources.config_dirs` are listed at once);
+environment overrides take effect when the daemon starts. Environment overrides: `CLAUDE_BECKON_CONFIG`, `CLAUDE_BECKON_CONFIG_DIRS`, `CLAUDE_BECKON_STATE_DIR`,
 `CLAUDE_BECKON_NOTIFIER`, `CLAUDE_BECKON_NO_NOTIFY`.
 
 ## Caveats

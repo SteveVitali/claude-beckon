@@ -144,7 +144,7 @@ func ParseList(out string) []Listed {
 		if sub == "" {
 			sub = f[3]
 		}
-		ls = append(ls, Listed{Key: f[0], Subtitle: sub, At: at.UTC()})
+		ls = append(ls, Listed{Key: f[0], Subtitle: sub, At: at.UTC(), Precision: time.Second})
 	}
 	return ls
 }

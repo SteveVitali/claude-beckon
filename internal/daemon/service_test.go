@@ -116,7 +116,8 @@ func TestServiceDefersToHomebrew(t *testing.T) {
 		t.Errorf("check %+v", f)
 	}
 	l.loaded[Label] = 0
-	if f := s.Check(); f[0].Status != doctor.Fail {
+	// the FAIL names the remedy (CAP.3, ADR-027): launchd retries the refused one
+	if f := s.Check(); f[0].Status != doctor.Fail || !strings.Contains(f[0].Evidence, "`brew services stop claude-beckon` keeps "+Label) {
 		t.Errorf("both loaded: %+v", f)
 	}
 	r := s.Uninstall(doctor.Options{})

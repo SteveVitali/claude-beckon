@@ -145,6 +145,19 @@ func New(opt Options, snap *Snapshot) *Policy {
 // SetNotify applies a reloaded [notify] table (REQ-CF-3).
 func (p *Policy) SetNotify(n config.Notify) { p.opt.Notify = n }
 
+// SetNotifier applies a reloaded [notifier] table's adapter (REQ-CF-3,
+// ADR-028): later posts and removals go through n.
+func (p *Policy) SetNotifier(n notify.Notifier) {
+	if n == nil {
+		n = notify.None{}
+	}
+	p.opt.Notifier = n
+}
+
+// SetSuppressor applies a reloaded [focus] table's presence check (nil:
+// none).
+func (p *Policy) SetSuppressor(s Suppressor) { p.opt.Suppress = s }
+
 // Snapshot is the state to persist.
 func (p *Policy) Snapshot() Snapshot {
 	s := Snapshot{Banners: map[string]Record{}, Health: maps.Clone(p.health), HealthText: maps.Clone(p.healthText)}
@@ -203,7 +216,11 @@ func (p *Policy) Reconcile(listed []notify.Listed, sessions []state.Session, now
 			continue
 		}
 		if r := p.rec[s.Key]; r == nil || r.Subtitle != l.Subtitle || r.At.Before(l.At) {
-			p.rec[s.Key] = &Record{Banner: l.Key, Kind: kindOf(s.State), Subtitle: l.Subtitle, Trigger: l.At, At: l.At}
+			// It reports what happened up to its delivery, which a coarse list
+			// time (terminal-notifier's, to the second) bounds from above: the
+			// events the spool replays from before it neither clear it nor
+			// post it again (CAP.3, seam S2; ADR-030).
+			p.rec[s.Key] = &Record{Banner: l.Key, Kind: kindOf(s.State), Subtitle: l.Subtitle, Trigger: l.At.Add(l.Precision), At: l.At}
 		}
 	}
 	if !first {

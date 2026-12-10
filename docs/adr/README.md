@@ -32,3 +32,8 @@ One row per ADR, numeric order. Regenerate with `build-memory adr-index`
 | [ADR-024](ADR-024-linux-tier2-dbus-notify-send-systemd.md) | Linux tier-2: a D-Bus client of our own, notify-send in degraded mode, the systemd user unit | T12 | Accepted |
 | [ADR-025](ADR-025-waive-usage-limit-fixture.md) | Waive the interactive usage-limit fixture (D-T9-3) | HUMAN-H1 boundary (orchestrator); obligation from T4 (D-T4-6) and T9 (D-T9-3) | Accepted |
 | [ADR-026](ADR-026-release-path-formula-and-installer.md) | The release path — a maintainer-run GoReleaser publish, no tag trigger, the formula's service, the installer | T13 | Accepted |
+| [ADR-027](ADR-027-linux-service-recognition.md) | Linux recognises Homebrew's systemd unit by the lock holder, and the init-first restart loop is bounded by systemd | CAP.3 | Accepted |
+| [ADR-028](ADR-028-live-reload-of-every-daemon-table.md) | The daemon re-wires its notifier, config dirs and presence check on a config change | CAP.3 | Accepted |
+| [ADR-029](ADR-029-init-test-banner-covers-the-init-terminal.md) | init's step-6 test banner targets the terminal running init; per-terminal Automation is doctor's | CAP.3 | Accepted |
+| [ADR-030](ADR-030-load-tolerant-gates-and-second-precision-adoption.md) | Load-tolerant timing gates and verified hook delivery in tests; second-precision banner adoption | CAP.3 | Accepted |
+| [ADR-031](ADR-031-release-notes-from-the-changelog.md) | Release notes come from the CHANGELOG and pass the privacy check before publishing | CAP.3 | Accepted |

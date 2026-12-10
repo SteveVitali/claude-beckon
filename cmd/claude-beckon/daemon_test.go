@@ -160,6 +160,41 @@ func TestDaemonRunStops(t *testing.T) {
 	}
 }
 
+// `daemon run` re-wires what a reload changes (REQ-CF-3, ADR-028): the CLI
+// hands the daemon its own wiring for the new config.
+func TestDaemonRunRewiresOnReload(t *testing.T) {
+	c := newCLIBox(t)
+	c.env[paths.EnvStateDir] = filepath.Join(c.home, "st ate")
+	c.env[config.EnvNoNotify] = "1" // posts nothing; [focus] is re-wired all the same
+	cfg := filepath.Join(c.home, "config.toml")
+	c.env[paths.EnvConfig] = cfg
+	os.MkdirAll(c.home, 0o700)
+	os.WriteFile(cfg, []byte("[focus]\napplescript_timeout = \"2s\"\n"), 0o600)
+	ctx, cancel := context.WithCancel(context.Background())
+	g := c.globals()
+	g.daemonCtx = ctx
+	done := make(chan int)
+	go func() {
+		var out, errOut bytes.Buffer
+		done <- runWith(g, []string{"daemon", "run"}, strings.NewReader(""), &out, &errOut)
+	}()
+	defer func() { cancel(); <-done }()
+	for end := time.Now().Add(30 * time.Second); !daemon.Inspect(c.stateDir(), time.Now()).Running && time.Now().Before(end); {
+		time.Sleep(10 * time.Millisecond)
+	}
+	os.WriteFile(cfg, []byte("[focus]\napplescript_timeout = \"3s\"\n"), 0o600)
+	later := time.Now().Add(2 * time.Second)
+	os.Chtimes(cfg, later, later)
+	log := filepath.Join(c.stateDir(), daemon.EventsLogName)
+	for end := time.Now().Add(30 * time.Second); time.Now().Before(end); time.Sleep(50 * time.Millisecond) {
+		if b, _ := os.ReadFile(log); bytes.Contains(b, []byte(`"rewired":"focus"`)) {
+			return
+		}
+	}
+	b, _ := os.ReadFile(log)
+	t.Errorf("no re-wiring after a [focus] change:\n%s", b)
+}
+
 func TestDaemonStartStop(t *testing.T) {
 	c := newCLIBox(t)
 	if r := c.run("daemon", "start"); r.code != 1 || !strings.Contains(r.stderr, "run `claude-beckon init`") {
