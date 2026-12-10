@@ -133,6 +133,21 @@ func TestLdflagsStampVersionGoVariables(t *testing.T) {
 	}
 }
 
+// The tap token is applied by GoReleaser's ApplySingleEnvOnly, which accepts
+// one `{{ .Env.NAME }}` and nothing else; a snapshot never evaluates it, so
+// only this check catches another form before a release does (v1.0.0 did).
+func TestTapTokenIsASingleEnvReference(t *testing.T) {
+	m := regexp.MustCompile(`(?m)^\s+token:\s*["']?(.*?)["']?\s*$`).FindAllStringSubmatch(repoFile(t, ".goreleaser.yaml"), -1)
+	if len(m) == 0 {
+		t.Fatal("no tap token in .goreleaser.yaml")
+	}
+	for _, tok := range m {
+		if !regexp.MustCompile(`^\{\{\s*\.Env\.[A-Za-z0-9_]+\s*\}\}$`).MatchString(tok[1]) {
+			t.Errorf("token %q is not a single {{ .Env.NAME }}: GoReleaser refuses it at publish time", tok[1])
+		}
+	}
+}
+
 // REQ-F-1, REQ-F-6, REQ-F-9: the formula depends on terminal-notifier on macOS
 // only and runs `claude-beckon daemon run` as a service restarted after a
 // failure, as init's LaunchAgent is.

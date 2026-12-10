@@ -119,7 +119,10 @@ brews:
       owner: SteveVitali
       name: homebrew-tap
       branch: main
-      token: '{{ envOrDefault "HOMEBREW_TAP_TOKEN" "" }}'
+      # GoReleaser applies a tap token with ApplySingleEnvOnly: exactly
+      # `{{ .Env.NAME }}` and nothing else. v1.0.0's `envOrDefault` form failed
+      # at publish time (the snapshot never evaluates it); run ledger T13 E7.
+      token: "{{ .Env.HOMEBREW_TAP_TOKEN }}"
     directory: Formula
     commit_msg_template: "claude-beckon {{ .Tag }}"
     homepage: https://github.com/SteveVitali/claude-beckon
