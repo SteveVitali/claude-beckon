@@ -132,11 +132,12 @@ func TestNotifySendSessionBus(t *testing.T) {
 		t.Fatalf("notify-send %q has no actions; CI's libnotify is ≥ 0.7.10", n.Version())
 	}
 	diagnose(t, path)
+	base := len(srv.notifies())
 	if err := n.Post(Banner{Key: keyA, Title: "beckon", Subtitle: "Finished · 1m", Body: "a & b"}); err != nil {
 		t.Fatal(err)
 	}
-	eventually(t, "notify-send's Notify", func() bool { return len(srv.notifies()) == 1 })
-	call := srv.notifies()[0]
+	eventually(t, "notify-send's Notify", func() bool { return len(srv.notifies()) == base+1 })
+	call := srv.notifies()[base]
 	actions, _ := call[5].([]any)
 	if call[0] != AppName || call[3] != "beckon" || call[4] != "Finished · 1m\na &amp; b" ||
 		!slices.Contains(actions, any(ClickAction)) {
@@ -179,7 +180,7 @@ func diagnose(t *testing.T, notifySend string) {
 		"--method", notifyIface+".GetCapabilities").CombinedOutput()
 	t.Logf("gdbus GetCapabilities: %s %v", out, err)
 	cmd := exec.CommandContext(ctx, notifySend, "--action=default=x", "-t", "1", "diag")
-	cmd.Env = append(os.Environ(), "G_MESSAGES_DEBUG=all")
+	cmd.Env = append(os.Environ(), "G_MESSAGES_DEBUG=all", "G_DBUS_DEBUG=message")
 	out, err = cmd.CombinedOutput()
 	t.Logf("notify-send debug: %s %v", out, err)
 }
