@@ -16,8 +16,8 @@
 
 ```
 projectStatus:   IN_PROGRESS   # NOT_STARTED | IN_PROGRESS | BLOCKED | PAUSED | DONE
-nextTicket:      T7
-lastCompleted:   T6
+nextTicket:      T8
+lastCompleted:   T7
 blockedOn:       (nothing)
 pauseRequested:  false
 returnPass:      (none)             # comma-separated ticket ids only
@@ -28,13 +28,13 @@ dispatchTarget:  subagent · worker=claude-code/claude-opus-5-5[1m]/high · wind
 buildWorktree:   /Users/stevenvitali/claude-beckon-build
 buildBranchBase: stevenvitali/claude-beckon
 pinnedBaseSha:   d6c4fed9045ee281d5e7567c479b91ef1f73368d
-chainTip:        stevenvitali/claude-beckon-t6-daemon-policy
+chainTip:        stevenvitali/claude-beckon-t7-notifier-doctor
 benchmarkSet:    N/A
 autonomy:        checkpoint
 mergePolicy:     AUTO-BOTTOM-UP           # NONE | OPERATOR | AUTO-BOTTOM-UP
 round:           1
 harness:         claude-code/claude-opus-5-5[1m]/subagent   # optional: <harness>/<model-id>/<tier>
-updatedAt:       2026-12-10T02:49:33Z
+updatedAt:       2026-12-10T03:42:33Z
 ```
 
 ## OPEN FINDINGS
@@ -85,3 +85,4 @@ updatedAt:       2026-12-10T02:49:33Z
 - 2026-12-09 — T6 done — branch stevenvitali/claude-beckon-t6-daemon-policy · PR #7 · base stevenvitali/claude-beckon-t5-status-cli@8f1ed48 (PR base main) · `daemon run|start|stop|status`: flock lock, restore from state.json, seed → replay → liveness → reconcile banners with the notifier's list, kqueue/inotify loop with timers, delete-after-snapshot durability, command channel (seen/mute/unmute/snooze/clear-banner → mutes.json), config hot-reload keeping the last good, hook health; policy core (PO-1/2/5/6/7/13/14, D-10) behind notify.Notifier (Fake, None); LaunchAgent init step deferring to brew services; REQ-TS-5 integration; ADR-013…015 · **Verify:** go test + -race green (52 new tests), 6-target build+vet, go1.23.12 green, gofmt both toolchains, 22/22 mutations, golden banners for every fixture (I1 exact), crash matrix 3 points × every busy step, real SIGKILL/restart, fake claude → real hook binary → daemon run · **Deferrals:** opened D-T6-1 (V: live launchd, GATE-G1), D-T6-2 (H: notifier-unauthorised health → T7); closed D-T4-7 · **Deviations:** headless silence implemented with PO-1 (T9 stamps PO-9); mutes recorded, honoured in T9; Sources.Seed no longer checks liveness (ADR-013); additive state.json fields; ~2.66k non-test + 2.4k test lines vs 2.4k budget, no compaction · chainTip → stevenvitali/claude-beckon-t6-daemon-policy · next → T7 · ci: pass #7@4bbfc80 (test (macos-latest) 48432474547; test (ubuntu-latest) 48432474547; windows-build 48432474547; lint 48432474547); macOS job re-run after a TestHookGate load flake (OPEN FINDINGS) · layer: fixture-verified · harness: devin/claude-opus-5-5[1m]/headless
 - 2026-12-10 — T6 repair — ci: #7 read pass — the closeout head a34bb5e read red (test (macos-latest): TestHookGate p99 12.61 ms, run 48433518876; internal/hook untouched, see OPEN FINDINGS); fix commit 0eb5888 hardens T6's own REQ-TS-5 replay against a loaded machine (operator gaps wait on state.json) and writes mutes.json only on change; ci: pass #7@0eb5888 (test (macos-latest) 48435491439; windows-build 48435491439; test (ubuntu-latest) 48435491439; lint 48435491439), first attempt, hook gate p99 6.92 ms · chainTip → stevenvitali/claude-beckon-t6-daemon-policy · next → T7 · harness: devin/claude-opus-5-5[1m]/headless
 - 2026-12-10 — T7 harness-switch — devin/claude-opus-5-5[1m]/headless → claude-code/claude-opus-5-5[1m]/subagent · why: the T7 worker (devin session incredible-donkey, drive-build iter-002, 00:04:59Z–00:27:38Z) stopped on Devin's weekly usage quota (`resource_exhausted`, exit 1) mid-implementation: no commit, push, PR, run-ledger plan or trace line; drive-build stopped on its no-progress guard. Its uncommitted tree (12 modified + 18 new files, +2885/−29, go build/vet green, TestDoctorChecks red) is snapshotted on local branch stevenvitali/claude-beckon-t7-devin-wip @3bc26a4; dispatcher usage line in logs/drive-build/usage.jsonl (no worker trace line: it never closed). Boundary re-read: chainTip t6 @12e6805, ci: pass #7@12e6805 (T6 read at the T7 boundary), PR #7 merged 4fbfa9c; validator clean. Operator words: GATE DECISIONS 2026-12-10T02:49:33Z · nextTicket stays T7 · harness: claude-code/claude-opus-5-5[1m]/subagent
+- 2026-12-10 — T7 done — stevenvitali/claude-beckon-t7-notifier-doctor · PR #8 · base main (forked from stevenvitali/claude-beckon-t6-daemon-policy@12e6805) · terminal-notifier delivery with the osascript fallback and notifier health, init's notifier bootstrap (lsregister + test post), `notify --test`, `doctor [--json] [--fix]` (schema 1), `internal/shim` (REQ-TS-3); attempt 2 resumed attempt 1's uncommitted draft (snapshot @3bc26a4) · **Verify:** go test -race ./... green, 6 cross-builds, 21/21 mutations; live sandbox: injection check, real `notify --test`, latency needs-input 2.02–2.04 s / finished 0.09–1.18 s (stub model, disclosed); fresh-context review: 0 blockers, should-fixes fixed · **Deferrals:** +D-T7-1 (V, click, GATE-G1), D-T7-2 (H→T8), D-T7-3 (H→T8), D-T7-4 (H→T9); −D-T6-2 · **Deviations:** notify --test posts directly (ADR-017); latency with a local stub model; size 2,057 non-test + 1,318 test lines vs 1,600 budget (2.1×, not relaxed) · chainTip → stevenvitali/claude-beckon-t7-notifier-doctor · next → T8 · ci: pass #8@bc3b432 (test (macos-latest) 48466059521; test (ubuntu-latest) 48466059521; windows-build 48466059521; lint 48466059521) · layer: live-executed (AC2 click engineered) · harness: claude-code/claude-opus-5-5[1m]/subagent
