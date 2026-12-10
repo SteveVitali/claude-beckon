@@ -51,7 +51,12 @@ because the D-Bus adapter needs the daemon. Linux has no window raising (REQ-PL-
    `Check`/doctor say clicks do not work. With libnotify ≥ 0.8.0 a degraded post replaces the daemon's banner for its
    session (`--replace-id` from the id file, read only, only when the bus and server it names are the current
    ones). A server without actions makes notify-send show the banner plainly and exit 1: that is a post, not an
-   error.
+   error. **AppArmor:** AppArmor's own `notify-send` profile, enforced on Ubuntu 26.04 (Linux CI's image), lets it
+   call only `GetServerInformation` and `Notify`; `GetCapabilities` is denied, so notify-send never sees actions.
+   `NotifySend.Confined` reads the profile and any `/etc/apparmor.d/local/notify-send` override (only when AppArmor
+   is enabled and the profile attaches to the path in use); a confined notify-send posts without an action, and
+   doctor's `notifier fallback` row gives the override that lifts it (send `GetCapabilities`, receive
+   `ActionInvoked`/`NotificationClosed`). beckon never edits AppArmor policy.
 5. **The systemd user unit (REQ-PL-2, Appendix D `claude-beckon.service`).** `daemon.Service` grows a `Systemctl`
    runner (only `osGlobals` sets it) and branches on GOOS: init writes `$XDG_CONFIG_HOME/systemd/user/
    claude-beckon.service` (default `~/.config`), `daemon-reload`, `enable`, `start` (`restart` when the unit changed
@@ -82,6 +87,8 @@ because the D-Bus adapter needs the daemon. Linux has no window raising (REQ-PL-
 - GNOME Shell sends `ActionInvoked` to the notifying connection: a banner posted by a daemon that has since
   restarted is no longer clickable (it is replaced on the next post for its session).
 - Not verified on a real desktop: GNOME Shell's handling is owed by the operator (D-T12-1).
+- On Ubuntu 26.04 as shipped, degraded-mode banners are not clickable (the AppArmor profile above) unless the
+  operator adds the local override; the daemon's D-Bus adapter, which runs unconfined, is unaffected.
 
 ## Alternatives considered
 - **godbus/dbus/v5:** mature and complete, but a new dependency (ADR-001), larger than the subset needed, and it

@@ -64,7 +64,9 @@ unverified at release is shipped and listed as such here and in the README.
 Added by T12, 2026-12-10T13:18:57Z (`date -u`). Linux focuses a pane through the terminal's own CLI and never raises
 or activates a window (X11/Wayland window raising is a non-goal); every other case reaches nothing and says why in
 `claude-beckon doctor` (`focus last`). Clicks arrive over D-Bus (`ActionInvoked` to the daemon) or through
-`notify-send --action … --wait` in degraded mode (libnotify ≥ 0.7.10). No presence input on Linux.
+`notify-send --action … --wait` in degraded mode (libnotify ≥ 0.7.10, and not confined by AppArmor's
+`notify-send` profile, which Ubuntu 26.04 enforces: there degraded-mode banners are plain unless the local override
+`doctor` prints is added). No presence input on Linux.
 
 | Terminal | Identity captured | Focus (adapter) | Granularity | Status |
 |---|---|---|---|---|
