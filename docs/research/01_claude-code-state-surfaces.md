@@ -69,7 +69,7 @@ allowlist.
 appears when the turn is blocked in a long foreground Bash tool call.
 **Status:** PARTIALLY VERIFIED (observed, undocumented, unsupported surface)
 **Evidence:** Local, 2026-12-09 ~05:00Z: `jq` over `~/.claude*/sessions/*.json` showed 20+ live records across
-`~/.claude`, `~/.claude-episteme` and `~/.claude-episteme-2`. Pid 92032 ("Exa clone design spec meta-plan (3)") had
+`~/.claude`, `~/.claude-episteme` and `~/.claude-episteme-2`. Pid 92032 ("`operator-session-A` (3)") had
 `status: "shell"`. Its process tree showed a foreground `while pgrep -f 'drive-build[.]sh …'; do …; sleep 30` loop,
 running for 4h51m, that waits on a headless `claude` (pid 87970, `entrypoint: sdk-cli`). claude-hibernate already
 reads this registry (README "How detection works").
@@ -104,7 +104,7 @@ operator's iTerm2 3.6.5, busy sessions showed `◐`/`◑`, while both genuinely 
 reported ("marks it as waiting for user input, but actually … the shell script … is pending completion").
 **Status:** VERIFIED (local observation; glyph meanings are undocumented)
 **Evidence:** AppleScript listing `tty` + `name` of every iTerm2 session, ~05:05Z:
-`/dev/ttys008 | ✳ Exa clone design spec meta-plan (3) (claude)` alongside idle `✳` sessions and busy `◐` ones.
+`/dev/ttys008 | ✳ operator-session-A (3) (claude)` alongside idle `✳` sessions and busy `◐` ones.
 https://code.claude.com/docs/en/terminal-config ("See session status in your terminal"): the glyph is omitted in
 terminals that report OSC 7501 support.
 **Retrieved:** 2026-12-09T05:05Z (approx.)
@@ -178,3 +178,5 @@ F4 and F6 misread registry `status: "shell"`. The Phase 0 traces (notes 08 F3, 0
 The F6 conclusion still holds: the `✳` glyph is shared with idle, so native indicators misclassify this state.
 beckon displays it as in-progress (background), as the operator asked.
 
+
+> Redacted 2026-12-10T09:08:58Z: 2 item(s) replaced by placeholders under ADR-020 (LEDGER GATE DECISIONS 2026-12-10T08:35:54Z); earlier commits keep the original text.

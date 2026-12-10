@@ -78,10 +78,10 @@ Times are hook event `at` → daemon `post` decision `t` → NotificationCenter 
 - Setup: `claude-beckon notify --test` typed in own W1 tab 2 (ttys026). It printed `clicking it runs: '/Users/stevenvitali/.local/bin/claude-beckon' focus --banner beckon.4cedc00e5f92`. Tab 1 was current before each press.
 - Run 1: press at 06:33:57.857. The log shows `User activated notification` / `command: '/Users/stevenvitali/.local/bin/claude-beckon' focus --banner beckon.4cedc00e5f92` / `command output: test banner for the terminal on /dev/ttys026: pane (iterm2)` (226 ms).
 - Run 2: press at 06:34:52.335. At 06:34:52.516 iTerm2 was frontmost, W1 at the front, tab 2 current (178 ms).
-- Run 1's later "iTerm2 not frontmost" reading was operator activity: in run 2, 2.9 s after the press, the front app became iTerm2 window 203 and then WhatsApp (`after-test2.txt`).
+- Run 1's later "iTerm2 not frontmost" reading was operator activity: in run 2, 2.9 s after the press, the front app became iTerm2 window 203 and then `(another app)` (`after-test2.txt`).
 
 ## 7. REQ-PR-4 background wait never shown as waiting: PASS (read-only, real sessions)
-- `status` at 06:24 and 06:39 shows real sessions as `◐ … shell running`. Examples: `/rate-limit-options (Branch) [personal] 1 shell running iTerm2 w1t0p11`, `check progress and continue (Branch) [default] 1 shell running bg c54bdb05`. None shows `▲` or `○`.
+- `status` at 06:24 and 06:39 shows real sessions as `◐ … shell running`. Examples: `operator-session-B (Branch) [personal] 1 shell running iTerm2 w1t0p11`, `operator-session-C (Branch) [default] 1 shell running bg c54bdb05`. None shows `▲` or `○`.
 - events.log has real Stops with background tasks going to `background`. For example, 52213 at 06:22:48.625 (`"from":"working","to":"background","cause":"stop"`), 65216 at 06:23:17, and 37768 at 06:23:34. None went to blocked, done or idle.
 - Caveat: no banner fired at those Stops. REQ-PO-3's background-stop banner is T9 scope.
 
@@ -99,7 +99,7 @@ Times are hook event `at` → daemon `post` decision `t` → NotificationCenter 
 - Expect more: once T9 adds escalation (REQ-PO-4: 10m, 30m, 2h from the first post), these stale blocks will re-post 3 more times. One of the 5 (37768) was a fresh block from 19 s before start, so it was legitimate.
 - Suggested operator question: should a block seeded at start that is older than some limit post at all, or post once as a digest?
 
-**(b) "Exited unexpectedly" banner for `[episteme] … meta-plan (5)`, clicked at 06:22:20, which opened an attach tab: a bug, not REQ-D-5. My recommendation is that it blocks PASS.**
+**(b) "Exited unexpectedly" banner for `[episteme] … operator-session-A (5)`, clicked at 06:22:20, which opened an attach tab: a bug, not REQ-D-5. My recommendation is that it blocks PASS.**
 - The session is **alive**:
   - pid 6659 is `claude bg-spare …`, started Wed Dec 9 15:36:10 EST (20:36:10Z);
   - `claude agents --json` lists e3a92343 / pid 6659 as `busy` / `blocked`;
@@ -124,7 +124,7 @@ Times are hook event `at` → daemon `post` decision `t` → NotificationCenter 
 - The spec itself is silent. The cost is minor: a test banner not yet clicked disappears on a restart. Re-run `notify --test` if needed.
 
 ## 10. Other observations
-- **Two banners clicked by someone else:** 06:22:19.949 (finding b) and 06:27:39.533, my own run-1 banner, 1.5 s after it appeared. My read-only AX dump script was walking that banner's AX tree at that moment; it reads attributes only, and the operator was active (WhatsApp, Chrome), so I attribute the click to the operator. That click landed on s1's pane in 79 ms.
+- **Two banners clicked by someone else:** 06:22:19.949 (finding b) and 06:27:39.533, my own run-1 banner, 1.5 s after it appeared. My read-only AX dump script was walking that banner's AX tree at that moment; it reads attributes only, and the operator was active (`(another app)`), so I attribute the click to the operator. That click landed on s1's pane in 79 ms.
 - **First Terminal.app click raises an Automation prompt (terminal-notifier → Terminal).**
   - This is the §15.3 risk. The REQ-CL-7 step 6 pre-flight covers only terminals that host live sessions at `init`, and Terminal hosted none.
   - The first Terminal click therefore always costs about 5 s plus a modal prompt. Consider pre-flighting every installed terminal, or a doctor row before the first use.
@@ -171,3 +171,5 @@ Times are hook event `at` → daemon `post` decision `t` → NotificationCenter 
 - I did not answer or alter the TCC prompt. Its outcome (Allow or Don't Allow for terminal-notifier → Terminal) is unknown.
 - Still open: D-T8-1's Terminal.app leg (pending the Automation answer); finding (b)'s fix; the operator's working day plus "continue".
 - Note: in `actions.log`, line B0 says "PERMbg1" but the prompt actually sent was "SLOW40 then wait". The P1 time printed as "35.3NZ" because macOS `date` has no `%N`; it was about 06:27:35Z.
+
+> Redacted 2026-12-10T09:08:58Z: 5 item(s) replaced by placeholders under ADR-020 (LEDGER GATE DECISIONS 2026-12-10T08:35:54Z); earlier commits keep the original text.

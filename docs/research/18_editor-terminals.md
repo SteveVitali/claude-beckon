@@ -10,7 +10,7 @@
 
 **Claim:** The live claude session in Zed (pid 93286) has `TERM_PROGRAM=zed`, `TERM_PROGRAM_VERSION=1.31.0+stable…`,
 `ZED_TERM=true`, `ZED_ENVIRONMENT=worktree-shell`, `__CFBundleIdentifier=dev.zed.Zed` and cwd
-`~/technical-interview-workspace`. `zed --help` documents `zed path-to-your-project` ("Open your project in Zed"),
+`~/other-project-A`. `zed --help` documents `zed path-to-your-project` ("Open your project in Zed"),
 `-n` (new window) and `-a` (add to the current workspace). It documents no way to focus a terminal panel or a
 specific terminal tab.
 **Status:** VERIFIED (local env, CLI help); UNVERIFIED (that `zed <dir>` focuses the existing window rather than
@@ -36,3 +36,5 @@ project dir when present). A companion extension is out of scope for v1.
 ## Spec requirements emitted
 - REQ-D-16 Editor-terminal sessions (`TERM_PROGRAM` ∈ {zed, vscode} or the editor bundle id) focus at window level
   by opening the project dir with the editor's CLI, else app activate.
+
+> Redacted 2026-12-10T09:08:58Z: 1 item(s) replaced by placeholders under ADR-020 (LEDGER GATE DECISIONS 2026-12-10T08:35:54Z); earlier commits keep the original text.
