@@ -1,0 +1,156 @@
+# GoReleaser — the release machinery for claude-beckon (spec §14, ADR-026).
+#
+# Rehearse with `goreleaser release --snapshot --clean` (or scripts/release-check.sh,
+# which runs it and then checks what a release depends on). A snapshot builds every
+# target, renders the Homebrew formula into dist/ and publishes nothing. The real
+# release is run by hand from a clean checkout of the tag (RELEASING.md); a tag push
+# starts no workflow.
+#
+# yaml-language-server: $schema=https://goreleaser.com/static/schema.json
+version: 2
+project_name: claude-beckon
+
+before:
+  hooks:
+    - go mod download
+
+# Two builds of the same main: `unix` is what a release publishes (REQ-PL-4),
+# `windows` is built and archived but never uploaded (REQ-PL-3, REQ-PL-4).
+builds:
+  - id: unix
+    main: ./cmd/claude-beckon
+    binary: claude-beckon
+    # One static binary with no local paths in it (REQ-AR-1).
+    env:
+      - CGO_ENABLED=0
+    flags:
+      - -trimpath
+    # `go install` leaves these at version.go's defaults, so it reports `dev`.
+    ldflags:
+      - -s -w
+      - -X main.version={{ .Version }}
+      - -X main.commit={{ .ShortCommit }}
+      - -X main.date={{ .CommitDate }}
+    mod_timestamp: "{{ .CommitTimestamp }}"
+    goos: [darwin, linux]
+    goarch: [amd64, arm64]
+  - id: windows
+    main: ./cmd/claude-beckon
+    binary: claude-beckon
+    env:
+      - CGO_ENABLED=0
+    flags:
+      - -trimpath
+    ldflags:
+      - -s -w
+      - -X main.version={{ .Version }}
+      - -X main.commit={{ .ShortCommit }}
+      - -X main.date={{ .CommitDate }}
+    mod_timestamp: "{{ .CommitTimestamp }}"
+    goos: [windows]
+    goarch: [amd64, arm64]
+
+archives:
+  - id: unix
+    ids: [unix]
+    name_template: "{{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
+    formats: [tar.gz]
+    files:
+      - README.md
+      - LICENSE
+      - CHANGELOG.md
+  - id: windows
+    ids: [windows]
+    name_template: "{{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
+    formats: [zip]
+    files:
+      - README.md
+      - LICENSE
+      - CHANGELOG.md
+
+# checksums.txt covers exactly the published archives.
+checksum:
+  name_template: checksums.txt
+  ids: [unix]
+
+snapshot:
+  version_template: "{{ incpatch .Version }}-snapshot-{{ .ShortCommit }}"
+
+changelog:
+  sort: asc
+  use: git
+  filters:
+    exclude:
+      - "^docs"
+      - "^test"
+      - "^ci"
+      - Merge pull request
+      - Merge branch
+
+release:
+  github:
+    owner: SteveVitali
+    name: claude-beckon
+  # Only the darwin and linux archives (and checksums.txt) are uploaded; the
+  # Windows zips stay in dist/.
+  ids: [unix]
+  prerelease: auto
+  footer: |
+    ---
+    Community project. Not affiliated with or endorsed by Anthropic.
+
+# --- Homebrew ----------------------------------------------------------------
+#
+# `brews:` is deprecated in favour of `homebrew_casks:` and kept on purpose, as in
+# claude-readout: a cask does not install on Linuxbrew, quarantines unsigned
+# binaries, and has no `service` block (research note 20 F1). Deprecated options are
+# removed only in a GoReleaser major; revisit before v3.
+#
+# The formula depends on terminal-notifier on macOS only (REQ-F-1, REQ-F-6) and
+# carries a `service` that runs `claude-beckon daemon run`, so `brew services start
+# claude-beckon` runs the daemon as homebrew.mxcl.claude-beckon (REQ-F-9).
+#
+# Without HOMEBREW_TAP_TOKEN the formula is rendered into dist/ and not pushed:
+# a release run without the tap credential still publishes the GitHub release.
+brews:
+  - name: claude-beckon
+    ids: [unix]
+    repository:
+      owner: SteveVitali
+      name: homebrew-tap
+      branch: main
+      token: '{{ envOrDefault "HOMEBREW_TAP_TOKEN" "" }}'
+    directory: Formula
+    commit_msg_template: "claude-beckon {{ .Tag }}"
+    homepage: https://github.com/SteveVitali/claude-beckon
+    description: Native notifications and click-to-focus for every Claude Code session
+    license: MIT
+    # A prerelease tag never moves the tap; no token, no push.
+    skip_upload: '{{ if eq (envOrDefault "HOMEBREW_TAP_TOKEN" "") "" }}true{{ else }}auto{{ end }}'
+    dependencies:
+      - name: terminal-notifier
+        os: mac
+    install: |
+      bin.install "claude-beckon"
+    # Mirrors the LaunchAgent `init` writes: run at load, restart after a
+    # failure (a refused second daemon exits 2 and is retried), PATH with the
+    # usual bin dirs so `claude` and `claude-as` are found.
+    service: |
+      run [opt_bin/"claude-beckon", "daemon", "run"]
+      run_type :immediate
+      keep_alive successful_exit: false
+      environment_variables PATH: std_service_path_env
+      log_path var/"log/claude-beckon.log"
+      error_log_path var/"log/claude-beckon.log"
+    caveats: |
+      Install beckon's hooks into every Claude Code config dir (and, without
+      `brew services`, its own daemon service):
+        claude-beckon init
+      Then check the install:
+        claude-beckon doctor
+      Run the daemon one way only. With `brew services start claude-beckon`,
+      `init` sees Homebrew's service on macOS and installs no LaunchAgent of its own.
+      On Linux it cannot see it: use either `brew services` or `init`'s
+      claude-beckon.service, not both (see the README).
+    test: |
+      assert_match version.to_s, shell_output("#{bin}/claude-beckon version")

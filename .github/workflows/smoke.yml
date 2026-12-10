@@ -1,0 +1,47 @@
+name: post-release smoke
+
+# The spec §16 M7 exit criterion on clean accounts (ADR-026): a GitHub-hosted runner installs the published
+# formula, `brew install SteveVitali/tap/claude-beckon` → `brew services start claude-beckon` → `doctor`
+# (scripts/brew-smoke.sh). Started by hand after a release; it changes nothing outside the runner.
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'the version the tap should install, e.g. 1.0.0'
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: brew install → brew services start → doctor (macOS)
+        if: runner.os == 'macOS'
+        env:
+          SMOKE_OUT: ${{ runner.temp }}/smoke-out
+          VERSION: ${{ inputs.version }}
+        run: scripts/brew-smoke.sh --expect-version "$VERSION"
+      - name: init → brew install → brew services start → doctor (Linux)
+        if: runner.os == 'Linux'
+        env:
+          SMOKE_OUT: ${{ runner.temp }}/smoke-out
+          VERSION: ${{ inputs.version }}
+        run: |
+          sudo loginctl enable-linger "$(id -un)"
+          export XDG_RUNTIME_DIR="/run/user/$(id -u)"
+          for _ in 1 2 3 4 5 6 7 8 9 10; do [ -S "$XDG_RUNTIME_DIR/bus" ] && break; sleep 1; done
+          eval "$(/home/linuxbrew/.linuxbrew/bin/brew shellenv)"
+          scripts/brew-smoke.sh --expect-version "$VERSION" --init-first
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: smoke-${{ matrix.os }}
+          retention-days: 30
+          path: ${{ runner.temp }}/smoke-out/
