@@ -10,27 +10,38 @@ import (
 	"github.com/SteveVitali/claude-beckon/internal/osa"
 )
 
-// Level is how close a focus got (REQ-D-1): the exact pane, its tab, the
-// terminal application, or nothing.
+// Level is how close a focus got (REQ-D-1): the exact pane, its tab, its
+// window (an editor's, REQ-D-16), the terminal application, or nothing.
 type Level string
 
 const (
-	Pane Level = "pane"
-	Tab  Level = "tab"
-	App  Level = "app"
-	None Level = "none"
+	Pane   Level = "pane"
+	Tab    Level = "tab"
+	Window Level = "window"
+	App    Level = "app"
+	None   Level = "none"
 )
 
-// The terminals T8's adapters drive, as focus.attach_terminal names them.
+// The terminals and editors the adapters drive, the terminals as
+// focus.attach_terminal names them.
 const (
 	ITerm2   = "iterm2"
 	Terminal = "terminal"
+	Ghostty  = "ghostty"
+	WezTerm  = "wezterm"
+	Kitty    = "kitty"
+	Tmux     = "tmux"
+	Zed      = "zed"
+	VSCode   = "vscode"
+	Cursor   = "cursor"
+	Warp     = "warp"
 )
 
-// BundleIDs are the applications focus can activate, by attach_terminal name.
+// BundleIDs are the applications focus can activate, by name.
 var BundleIDs = map[string]string{
-	ITerm2: "com.googlecode.iterm2", Terminal: "com.apple.Terminal",
-	"ghostty": "com.mitchellh.ghostty", "wezterm": "com.github.wez.wezterm", "kitty": "net.kovidgoyal.kitty",
+	ITerm2: "com.googlecode.iterm2", Terminal: "com.apple.Terminal", Ghostty: "com.mitchellh.ghostty",
+	WezTerm: "com.github.wez.wezterm", Kitty: "net.kovidgoyal.kitty", Zed: "dev.zed.Zed",
+	VSCode: "com.microsoft.VSCode", Cursor: "com.todesktop.230313mzl4w4u92", Warp: "dev.warp.Warp-Stable",
 }
 
 // OpenPath is macOS's open, which activates an application without
@@ -52,6 +63,8 @@ type Target struct {
 	Start     time.Time
 	SessionID string
 	Job       string
+	// Cwd is the session's working directory, which an editor's CLI opens.
+	Cwd string
 }
 
 // Script is one application's last AppleScript result, for doctor
@@ -101,6 +114,8 @@ type Focuser struct {
 	AttachTerminal string
 	Installed      func(term string) bool
 	Hosts          []Target
+	// Tools are the other adapters' programs.
+	Tools Tools
 	// Now stamps Script results; nil is time.Now.
 	Now func() time.Time
 
@@ -128,27 +143,50 @@ func (f *Focuser) Focus(t *Target) Result {
 	return r
 }
 
-// TerminalOf names the terminal a captured environment belongs to, ""
-// when it is not one T8 drives. A tmux pane is T10's even inside iTerm2.
-// TERM_PROGRAM decides first: an editor or another terminal started from an
-// iTerm2 shell inherits ITERM_SESSION_ID but sets its own TERM_PROGRAM.
+// TerminalOf names the terminal or editor a captured environment belongs to,
+// "" when none is recognised. A tmux pane is tmux's whichever terminal shows
+// it. A terminal that sets TERM_PROGRAM decides next: one started from
+// another terminal's shell inherits that one's variables but sets its own.
+// kitty sets no TERM_PROGRAM, so its window id outranks an inherited iTerm2
+// or Terminal.app one.
 func TerminalOf(env map[string]string) string {
 	tp := env["TERM_PROGRAM"]
+	if env["TMUX"] != "" || env["TMUX_PANE"] != "" {
+		return Tmux
+	}
+	if t, ok := termPrograms[tp]; ok {
+		if t == VSCode && env["__CFBundleIdentifier"] == BundleIDs[Cursor] {
+			return Cursor // Cursor's terminal says vscode
+		}
+		return t
+	}
 	switch {
-	case env["TMUX"] != "" || env["TMUX_PANE"] != "":
-		return ""
+	case env["KITTY_WINDOW_ID"] != "":
+		return Kitty
 	case tp == "iTerm.app" || tp == "" && env["ITERM_SESSION_ID"] != "":
 		return ITerm2
 	case tp == "Apple_Terminal":
 		return Terminal
+	case env["WEZTERM_PANE"] != "":
+		return WezTerm
+	case env["ZED_TERM"] != "":
+		return Zed
 	}
 	return ""
 }
 
+// termPrograms are the TERM_PROGRAM values that terminals other than
+// iTerm2 and Terminal.app set for their shells.
+var termPrograms = map[string]string{"ghostty": Ghostty, "WezTerm": WezTerm, "zed": Zed, "vscode": VSCode,
+	"WarpTerminal": Warp}
+
 // interactive focuses a session's own terminal: by its identity, else by
 // the application hosting its process, else nothing.
-func (f *Focuser) interactive(r *Result, t Target) {
-	term, app := TerminalOf(t.Env), ""
+func (f *Focuser) interactive(r *Result, t Target) { f.route(r, t, TerminalOf(t.Env)) }
+
+// route runs term's adapter ("" finds the application above the session).
+func (f *Focuser) route(r *Result, t Target, term string) {
+	app := ""
 	if term == "" {
 		term, app = f.host(t.PID)
 	}
@@ -157,6 +195,18 @@ func (f *Focuser) interactive(r *Result, t Target) {
 		f.iterm2(r, sessionUUID(t.Env["ITERM_SESSION_ID"]), t.TTY)
 	case Terminal:
 		f.terminal(r, t.TTY)
+	case Ghostty:
+		f.ghostty(r, t.TTY)
+	case Tmux:
+		f.tmux(r, t)
+	case WezTerm:
+		f.wezterm(r, t.Env["WEZTERM_PANE"])
+	case Kitty:
+		f.kitty(r, t.Env["KITTY_WINDOW_ID"], t.Env["KITTY_LISTEN_ON"])
+	case Zed, VSCode, Cursor:
+		f.editor(r, term, t)
+	case Warp:
+		f.activate(r, Warp)
 	case "":
 		if app == "" {
 			r.step("no terminal application found above pid %d", t.PID)

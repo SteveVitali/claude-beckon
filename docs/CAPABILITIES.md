@@ -1,0 +1,60 @@
+# Capability matrix — terminals, focus and presence
+
+REQ-TS-7: each terminal × {identity captured, focus granularity, timing}, plus iTerm2 3.6.5 and 3.7.x, background
+attach, a claude-as profile and a notification click after sleep; and the spec §15.2 items. Every row says whether it
+was **verified** on a real Mac (with its layer and evidence) or is **documented-only** (the mechanism comes from the
+terminal's documentation; a `docs/tickets/DEFERRALS.md` row names what is owed). REQ-PR-9: an adapter still
+unverified at release is shipped and listed as such here and in the README.
+
+- Started by T10, 2026-12-10T11:37:09Z (`date -u`). Rows are added or re-stated by later tickets with a dated note;
+  a row's status changes only with evidence.
+- Verified on: macOS 14.4 (Darwin 23.4.0), Apple silicon, claude-beckon built from the T8–T10 branches.
+- "Timing" is the click's or `focus` command's wall time until the target was in front, as measured.
+- `claude-beckon doctor` shows the rows for the terminals installed on your Mac (`focus adapters`, `focus <terminal>`).
+
+## Terminals and editors
+
+| Terminal | Identity captured (hook env, REQ-CL-3) | Focus (adapter) | Granularity | Timing | Presence input (REQ-D-18) | Status |
+|---|---|---|---|---|---|---|
+| iTerm2 3.6.5 | `ITERM_SESSION_ID` (UUID), tty | AppleScript by session UUID, else tty (REQ-D-2) | pane | 0.31 s (`focus`); 0.24 s (banner click) | AppleScript current session (id, tty) | **verified**, live-executed: T8 run ledger E3; GATE-G1 evidence §3 (banner pressed by AXPress, not a human finger) |
+| iTerm2 ≥ 3.7 | same | `it2 session focus <uuid>`, then app activate (REQ-B-3) | pane | — | same | documented-only: D-T8-3 (the operator's iTerm2 is 3.6.5) |
+| Terminal.app | tty | AppleScript tab by tty, raise window (REQ-D-11) | tab | 0.33 s (`focus`); 0.34–0.51 s (banner click) | AppleScript selected tab's tty | **verified**, live-executed: T8 E3; GATE-G1 re-test 08:14–08:15Z by banner press (D-T8-1) |
+| Ghostty ≥ 1.4 | `TERM_PROGRAM=ghostty`, tty | AppleScript `focus` on the terminal whose tty matches (REQ-D-3); < 1.4 (1.3's preview dictionary has no terminal tty, ADR-022), or a refused script: app activate | pane | — | AppleScript focused terminal of the front window (1.4+) | documented-only: D-T10-1 (not installed) |
+| tmux (any outer terminal) | `TMUX` (socket), `TMUX_PANE` | the pane's tty must be the session's (an inherited `TMUX` routes to the session's own terminal instead); `switch-client -c <most recent client> -t %N` + `select-window`/`select-pane`, then the outer terminal by the client's tty (a `tmux -CC` control client: iTerm2 activated); no client: attach tab in the main terminal; any failure: the application above the session, else the main terminal (REQ-D-13, ADR-022) | pane (outer tab via iTerm2, Terminal.app, Ghostty; other outer terminals: app) | — | frontmost terminal's current tab tty = a client's tty, and that client's pane is the session's (by tty; by `TMUX_PANE` when the tty is unknown) | documented-only: D-T10-2 (not installed) |
+| WezTerm | `TERM_PROGRAM=WezTerm`, `WEZTERM_PANE` | `wezterm cli --no-auto-start activate-pane --pane-id N`, then app activate (REQ-D-14); one WezTerm instance (beckon does not capture `WEZTERM_UNIX_SOCKET`, so a second instance's panes are not reached) | pane | — | frontmost (Launch Services) + `wezterm cli list-clients` focused pane | documented-only: D-T10-3 (not installed) |
+| kitty | `KITTY_WINDOW_ID`, `KITTY_LISTEN_ON` | `kitten @ --to <unix socket> focus-window --match id:N`, then app activate; no socket: app activate, `doctor` gives the kitty.conf lines (REQ-D-15) | pane | — | frontmost (Launch Services) + `kitten @ ls` focused window | documented-only: D-T10-4 (not installed) |
+| Zed | `TERM_PROGRAM=zed`, `ZED_TERM`, `__CFBundleIdentifier=dev.zed.Zed`, cwd | `zed <git work tree of cwd>` (REQ-D-16, ADR-022) | window (+ project) | 0.31–0.78 s (`focus`) | none: a Zed session is never taken as present (REQ-D-20) | **verified**, live-executed 2026-12-10: identity from a live session's hook capture; focus in T10 run ledger E4 |
+| VS Code | `TERM_PROGRAM=vscode`, `__CFBundleIdentifier=com.microsoft.VSCode`, cwd | `code <git work tree of cwd>`, else app activate (REQ-D-16) | window | — | none | documented-only: D-T10-5 (not installed) |
+| Cursor | `TERM_PROGRAM=vscode`, `__CFBundleIdentifier` = Cursor's | `cursor <git work tree of cwd>`, else app activate (REQ-D-16) | window | — | none | documented-only: D-T10-6 (not installed) |
+| Warp | `TERM_PROGRAM=WarpTerminal` | app activate (no CLI that selects a tab) | app | — | none | documented-only: D-T10-7 (not installed) |
+| any other terminal | tty, pid | the GUI ancestor application (PPID walk), else nothing (REQ-D-1) | app | — | none | engineered (`TestDegradeLadder`); the fallback, not an adapter: no other terminal was at hand |
+
+## Sessions, profiles and clicks
+
+| Item | Status |
+|---|---|
+| Background session attach (REQ-D-4, REQ-D-9): first click opens `claude attach <job>` in a new tab of the main terminal, the next reuses it | **verified**, live-executed: T8 E4 (Terminal.app: 0.91 s open, 0.27 s reuse); GATE-G1 §4 by banner press (iTerm2: 0.85 s, 0.40 s) |
+| A claude-as profile: titles carry `[profile]`, and its interactive sessions focus like any other | **verified**, live-executed: GATE-G1 §1 and §3 (sessions on a claude-as profile) |
+| A claude-as profile's background session: attach runs `claude-as <profile> attach <job>` | engineered (shim tests, T8); documented-only live: D-T10-9 |
+| An attach tab when the main terminal is Ghostty, WezTerm or kitty | not supported: the main terminal is activated instead (engineered, `TestGhostty`); D-T10-10 |
+| Notification click after sleep, and after reboot | documented-only: D-T10-8 (needs the operator's Mac to sleep and reboot) |
+| Automation prompt, terminal-notifier → iTerm2 and → Terminal | **verified**, live-executed: GATE-G1 §3 (the first Terminal press met the prompt) and the 08:14–08:15Z re-test after it was allowed (D-T8-1) |
+| Automation prompt, terminal-notifier → Ghostty | documented-only: D-T10-1 |
+| Zed, WezTerm, kitty, VS Code, Cursor | their focus runs a CLI, not AppleScript: no Automation prompt |
+| tmux | tmux itself is a CLI, but the outer terminal is focused by AppleScript: the prompt is that terminal's (iTerm2, Terminal, Ghostty rows) |
+
+## Spec §15.2 items
+
+| Item | Status |
+|---|---|
+| Ghostty 1.3 focus | 1.3 cannot be tty-keyed (its terminals have no `tty`; added in 1.4.0): gated at 1.4 (ADR-022); documented-only: D-T10-1 |
+| tmux `switch-client` with an outer terminal | documented-only: D-T10-2 |
+| tmux: whether `switch-client -t %N` alone selects the pane | open: beckon runs `select-window` and `select-pane` after it in the same tmux call either way (ADR-022); D-T10-2 records the answer |
+| WezTerm window raising | documented-only: D-T10-3 (beckon activates WezTerm after `activate-pane` either way) |
+| kitty with a socket | documented-only: D-T10-4 |
+| `zed <dir>` focusing (rather than duplicating) an existing window | **verified**, live-executed 2026-12-10 (T10 E4): Zed 1.32 switches the window that has the project open to it, no new window. A subdirectory of an open project opens as a new project, so beckon opens the git work tree holding the session's cwd (ADR-022) |
+| Terminal.app multi-tab selection | **verified**, live-executed: T8 E3, GATE-G1 re-test (D-T8-1) |
+| A notification click after sleep and after reboot | documented-only: D-T10-8 |
+| The Automation prompt for terminal-notifier → each terminal | iTerm2, Terminal: verified (GATE-G1 §3, D-T8-1); Ghostty: D-T10-1; the others use no AppleScript |
+| Screen-lock detection | read-only probe verified on this Mac (T9: `TestIORegOnThisMac`, run ledger T9); suppression and seen with the operator at the screen: D-T9-2 |
+| Terminal.app and Ghostty current-session queries (REQ-D-20) | Terminal.app: read-only probe verified (T9); Ghostty: D-T10-1 |

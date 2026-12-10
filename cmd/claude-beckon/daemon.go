@@ -220,7 +220,7 @@ func (g *globals) daemonStatus(out io.Writer, asJSON bool) error {
 const presenceTimeout = 2 * time.Second
 
 // presence is the daemon's presence check (REQ-D-6, REQ-D-7, REQ-D-18):
-// iTerm2's and Terminal.app's current pane through AppleScript, HID idle and
+// each terminal's current pane (focus.Presence), HID idle and
 // the screen lock through ioreg. Only osGlobals sets the macOS tools, so no
 // test reads the machine's presence; nil elsewhere.
 func (g *globals) presence(cfg config.Config) *presence.Checker {
@@ -229,7 +229,8 @@ func (g *globals) presence(cfg config.Config) *presence.Checker {
 	}
 	ioreg := g.mac.ioreg
 	return &presence.Checker{
-		Locate: focus.Presence{OSA: osa.Runner{Path: g.mac.osascript, Timeout: min(cfg.Focus.AppleScriptTimeout, presenceTimeout)}}.Locate,
+		Locate: focus.Presence{OSA: osa.Runner{Path: g.mac.osascript, Timeout: min(cfg.Focus.AppleScriptTimeout, presenceTimeout)},
+			Tools: g.mac.apps.Tools()}.Locate,
 		Idle:   func() (time.Duration, error) { return presence.Idle(ioreg) },
 		Locked: func() (bool, error) { return presence.Locked(ioreg) },
 	}

@@ -378,3 +378,25 @@ func TestFocusDigestHeldFromState(t *testing.T) {
 		t.Fatalf("digest click focuses %+v, want the held done session", s)
 	}
 }
+
+// An editor-terminal session (REQ-D-16): focus hands the session's working
+// directory to the editor's CLI that DefaultApps-style lookup found, and
+// reports the window level.
+func TestFocusEditorWindow(t *testing.T) {
+	r := newFocusRig(t)
+	zed := shim.New(t, filepath.Dir(r.osa.Path), "zed")
+	r.g.mac.apps = focus.Apps{Bins: map[string][]string{focus.Zed: {zed.Path}}}
+	proj := filepath.Join(r.g.home, "proj")
+	os.MkdirAll(proj, 0o755)
+	s := r.tm
+	s.Key, s.Banner, s.PID, s.Cwd = "/c:104:1", state.BannerKey("/c:104:1"), 104, proj
+	s.Terminal = &state.Terminal{Env: map[string]string{"TERM_PROGRAM": "zed", "ZED_TERM": "true"}}
+	r.writeState(r.g.clock(), s)
+	res := r.run("focus", "--key", s.Key)
+	if res.code != 0 || !strings.Contains(res.stdout, "window (zed)") {
+		t.Fatalf("exit %d\n%s%s", res.code, res.stdout, res.stderr)
+	}
+	if got := zed.Argvs(); len(got) != 1 || !slices.Equal(got[0], []string{proj}) {
+		t.Errorf("zed %q", got)
+	}
+}

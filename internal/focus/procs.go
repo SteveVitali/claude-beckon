@@ -2,6 +2,7 @@ package focus
 
 import (
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -81,6 +82,9 @@ const appMarker = ".app/Contents/MacOS/"
 // iTermServer is the path part of iTerm2's session server
 // (~/Library/Application Support/iTerm2/iTermServer-<version>), the parent
 // of its shells; iTermApp names the application it serves.
+// argStart is an option argument on a command line: " -" then not a space.
+var argStart = regexp.MustCompile(` -[^ ]`)
+
 const (
 	iTermServer = "/iTerm2/iTermServer-"
 	iTermApp    = "/Applications/iTerm.app"
@@ -88,13 +92,14 @@ const (
 
 // appBundle is the outermost application bundle a command line's program
 // runs from: the marker must be in the program's path, not an argument
-// (a path may hold spaces; an argument follows " -" or " /").
+// (a path may hold spaces, and " - " as in "Visual Studio Code -
+// Insiders.app"; an argument follows " -x" or " /").
 func appBundle(args string) (string, bool) {
 	i := strings.Index(args, appMarker)
 	if !strings.HasPrefix(args, "/") || i < 0 {
 		return "", false
 	}
-	if pre := args[:i]; strings.Contains(pre, " -") || strings.Contains(pre, " /") {
+	if pre := args[:i]; argStart.MatchString(pre) || strings.Contains(pre, " /") {
 		return "", false
 	}
 	// the outermost bundle: a helper app inside one is not what the
@@ -102,19 +107,37 @@ func appBundle(args string) (string, bool) {
 	return args[:strings.Index(args, ".app/")+len(".app")], true
 }
 
-// host is the terminal T8 drives that runs pid, else the path of the first
-// application bundle above it (the GUI ancestor), else "".
+// host is the terminal or editor an adapter drives that runs pid, else the
+// path of the first application bundle above it (the GUI ancestor), else "".
 func (f *Focuser) host(pid int) (term, app string) {
 	app = guiAncestor(f.processes(), pid)
-	switch {
-	case app == "":
-		return "", ""
-	case filepath.Base(app) == "iTerm.app":
-		return ITerm2, app
-	case filepath.Base(app) == "Terminal.app":
-		return Terminal, app
+	return hostApps[filepath.Base(app)], app
+}
+
+// hostApps are the application bundles whose adapters need no environment:
+// a tty, or the working directory, finds the session.
+var hostApps = map[string]string{"iTerm.app": ITerm2, "Terminal.app": Terminal, "Ghostty.app": Ghostty,
+	"Zed.app": Zed, "Visual Studio Code.app": VSCode, "Cursor.app": Cursor}
+
+// hosted focuses the tab on tty in the terminal application above pid: by
+// the tty where its adapter can, else that application. False when no
+// application is found.
+func (f *Focuser) hosted(r *Result, pid int, tty string) bool {
+	switch term, app := f.host(pid); term {
+	case ITerm2:
+		f.iterm2(r, "", tty)
+	case Terminal:
+		f.terminal(r, tty)
+	case Ghostty:
+		f.ghostty(r, tty)
+	default:
+		if app == "" {
+			r.step("no terminal application found above pid %d", pid)
+			return false
+		}
+		f.activateApp(r, app)
 	}
-	return "", app
+	return true
 }
 
 // guiAncestor walks from pid up the parent chain to the first process run

@@ -24,18 +24,45 @@ type Apps struct {
 	// installed besides iTerm2's own utilities folder.
 	Plutil string
 	Search []string
+	// Bundles are the other terminals' and editors' application bundles,
+	// and Bins each further program's candidate paths (the first
+	// executable one wins), by name.
+	Bundles map[string]string
+	Bins    map[string][]string
+	// Lsappinfo names the frontmost application.
+	Lsappinfo string
 }
 
 // DefaultApps are the usual places.
 func DefaultApps(home string) Apps {
+	brew := func(name string) []string {
+		return []string{"/opt/homebrew/bin/" + name, "/usr/local/bin/" + name}
+	}
+	vscode := "/Applications/Visual Studio Code.app"
 	return Apps{ITerm: "/Applications/iTerm.app", Terminal: "/System/Applications/Utilities/Terminal.app",
 		Plutil: doctor.PlutilPath, Search: []string{"/opt/homebrew/bin/it2", "/usr/local/bin/it2",
-			filepath.Join(home, ".iterm2", "it2")}}
+			filepath.Join(home, ".iterm2", "it2")},
+		Bundles: map[string]string{Ghostty: "/Applications/Ghostty.app", WezTerm: "/Applications/WezTerm.app",
+			Kitty: "/Applications/kitty.app", Zed: "/Applications/Zed.app", VSCode: vscode,
+			Cursor: "/Applications/Cursor.app", Warp: "/Applications/Warp.app"},
+		Bins: map[string][]string{
+			Tmux:     append(brew("tmux"), "/opt/local/bin/tmux", "/usr/bin/tmux"),
+			WezTerm:  append([]string{"/Applications/WezTerm.app/Contents/MacOS/wezterm"}, brew("wezterm")...),
+			"kitten": append([]string{"/Applications/kitty.app/Contents/MacOS/kitten"}, brew("kitten")...),
+			Zed: append([]string{"/Applications/Zed.app/Contents/MacOS/cli", filepath.Join(home, ".local", "bin", "zed")},
+				brew("zed")...),
+			VSCode: append([]string{vscode + "/Contents/Resources/app/bin/code"}, brew("code")...),
+			Cursor: append([]string{"/Applications/Cursor.app/Contents/Resources/app/bin/cursor"}, brew("cursor")...),
+		},
+		Lsappinfo: LsappinfoPath}
 }
 
 // Installed reports whether term's application is there.
 func (a Apps) Installed(term string) bool {
 	p := map[string]string{ITerm2: a.ITerm, Terminal: a.Terminal}[term]
+	if p == "" {
+		p = a.Bundles[term]
+	}
 	if p == "" {
 		return false
 	}
@@ -43,13 +70,50 @@ func (a Apps) Installed(term string) bool {
 	return err == nil
 }
 
+// Bin is the first executable candidate for the program name, "" for none.
+func (a Apps) Bin(name string) string {
+	for _, p := range a.Bins[name] {
+		if executable(p) {
+			return p
+		}
+	}
+	return ""
+}
+
+func executable(p string) bool {
+	fi, err := os.Stat(p)
+	return err == nil && !fi.IsDir() && fi.Mode()&0o111 != 0
+}
+
+// Tools are the programs the adapters beyond iTerm2 and Terminal.app run.
+func (a Apps) Tools() Tools {
+	return Tools{Tmux: a.Bin(Tmux), WezTerm: a.Bin(WezTerm), Kitten: a.Bin("kitten"),
+		Editors: map[string]string{Zed: a.Bin(Zed), VSCode: a.Bin(VSCode), Cursor: a.Bin(Cursor)},
+		Ghostty: a.ghosttyVersion(), Lsappinfo: a.Lsappinfo}
+}
+
+func (a Apps) ghosttyVersion() string {
+	if !a.Installed(Ghostty) {
+		return ""
+	}
+	return a.version(a.Bundles[Ghostty])
+}
+
 // ITermVersion is iTerm2's version, "" when it cannot be read.
 func (a Apps) ITermVersion() string {
-	if !a.Installed(ITerm2) || a.Plutil == "" {
+	if !a.Installed(ITerm2) {
+		return ""
+	}
+	return a.version(a.ITerm)
+}
+
+// version is an application bundle's version, "" when it cannot be read.
+func (a Apps) version(bundle string) string {
+	if bundle == "" || a.Plutil == "" {
 		return ""
 	}
 	v, err := osa.Exec(a.Plutil, osa.MaxTimeout, "-extract", "CFBundleShortVersionString", "raw", "-o", "-",
-		filepath.Join(a.ITerm, "Contents", "Info.plist"))
+		filepath.Join(bundle, "Contents", "Info.plist"))
 	if err != nil {
 		return ""
 	}
@@ -65,7 +129,7 @@ func (a Apps) IT2() string {
 	}
 	cands = append(cands, a.Search...)
 	for _, p := range cands {
-		if fi, err := os.Stat(p); err == nil && !fi.IsDir() && fi.Mode()&0o111 != 0 {
+		if executable(p) {
 			if doctor.VersionAtLeast(a.ITermVersion(), IT2Since) {
 				return p
 			}
@@ -89,13 +153,41 @@ func Checks(a Apps, rec Record, attachTerminal string) []doctor.Finding {
 	if a.Installed(Terminal) {
 		have = append(have, "Terminal.app (tab)")
 	}
+	tools := a.Tools()
+	switch v := tools.Ghostty; {
+	case !a.Installed(Ghostty):
+	case ghosttyScriptable(v):
+		have = append(have, "Ghostty "+v+" (pane)")
+	case v == "":
+		have = append(have, "Ghostty (pane from 1.4)")
+	default:
+		have = append(have, "Ghostty "+orUnknown(v)+" (app: pane focus needs 1.4)")
+	}
+	if a.Installed(WezTerm) {
+		have = append(have, "WezTerm (pane)")
+	}
+	if a.Installed(Kitty) {
+		have = append(have, "kitty (pane, with a remote-control socket)")
+	}
+	if tools.Tmux != "" {
+		have = append(have, "tmux (pane, through the terminal showing it)")
+	}
+	for _, e := range []string{Zed, VSCode, Cursor} {
+		if a.Installed(e) {
+			have = append(have, appNames[e]+" (window)")
+		}
+	}
+	if a.Installed(Warp) {
+		have = append(have, "Warp (app)")
+	}
 	if len(have) == 0 {
-		ad.Status, ad.Evidence = doctor.Warn, "neither iTerm2 nor Terminal.app is installed: a click can only activate an application"
+		ad.Status, ad.Evidence = doctor.Warn, "no supported terminal is installed: a click can only activate an application"
 	} else {
 		ad.Evidence = strings.Join(have, ", ") + "; background sessions attach in " + attachTerminal +
 			"; other terminals: the application is activated"
 	}
 	out = append(out, ad)
+	out = append(out, terminalChecks(a, tools)...)
 	it := doctor.Finding{Check: "focus it2", Status: doctor.Note}
 	switch p := a.IT2(); {
 	case p != "":
@@ -126,7 +218,61 @@ func Checks(a Apps, rec Record, attachTerminal string) []doctor.Finding {
 	return out
 }
 
-var appNames = map[string]string{ITerm2: "iTerm2", Terminal: "Terminal"}
+var appNames = map[string]string{ITerm2: "iTerm2", Terminal: "Terminal", Ghostty: "Ghostty", WezTerm: "WezTerm",
+	Kitty: "kitty", Zed: "Zed", VSCode: "VS Code", Cursor: "Cursor", Warp: "Warp"}
+
+// terminalChecks are the capability rows of the further terminals this Mac
+// has (REQ-CL-8 "the terminal capability matrix"): what a click reaches,
+// and what is missing for more.
+func terminalChecks(a Apps, tools Tools) []doctor.Finding {
+	var out []doctor.Finding
+	add := func(check string, st doctor.Status, ev string) {
+		out = append(out, doctor.Finding{Check: "focus " + check, Status: st, Evidence: ev})
+	}
+	if a.Installed(Ghostty) {
+		if v := tools.Ghostty; v == "" {
+			add(Ghostty, doctor.Note, "Ghostty's version is unreadable: a click tries its AppleScript, which finds "+
+				"the session's terminal by tty from Ghostty 1.4")
+		} else if ghosttyScriptable(v) {
+			add(Ghostty, doctor.Note, "Ghostty "+v+": a click focuses the session's terminal by tty through "+
+				"Ghostty's AppleScript (`macos-applescript = false` turns it off)")
+		} else {
+			add(Ghostty, doctor.Warn, "Ghostty "+orUnknown(v)+" cannot find a terminal by tty: a click activates "+
+				"Ghostty; Ghostty 1.4 or later focuses the session's terminal")
+		}
+	}
+	if a.Installed(WezTerm) {
+		if tools.WezTerm != "" {
+			add(WezTerm, doctor.Note, "wezterm at "+tools.WezTerm+": a click runs `wezterm cli activate-pane`")
+		} else {
+			add(WezTerm, doctor.Warn, "no wezterm program found: a click activates WezTerm")
+		}
+	}
+	if a.Installed(Kitty) {
+		st, ev := doctor.Note, "kitten at "+tools.Kitten+": a click focuses the session's window"
+		if tools.Kitten == "" {
+			st, ev = doctor.Warn, "no kitten program found: a click activates kitty"
+		}
+		add(Kitty, st, ev+" when kitty listens on a remote-control socket: add `allow_remote_control socket-only` "+
+			"and `listen_on unix:/tmp/kitty` to kitty.conf and restart kitty; without them a click activates kitty")
+	}
+	if tools.Tmux != "" {
+		add(Tmux, doctor.Note, "tmux at "+tools.Tmux+": a click switches the most recent client to the pane, "+
+			"then focuses the terminal showing it (iTerm2, Terminal.app or Ghostty by tty; other terminals are "+
+			"activated); with no client attached, a new tab attaches")
+	}
+	for _, e := range []string{Zed, VSCode, Cursor} {
+		switch {
+		case !a.Installed(e):
+		case tools.Editors[e] != "":
+			add(e, doctor.Note, appNames[e]+": a click opens the session's directory with "+tools.Editors[e]+
+				", which raises the window that has it open (window level, not the terminal panel)")
+		default:
+			add(e, doctor.Warn, appNames[e]+"'s command-line tool is not installed: a click activates "+appNames[e])
+		}
+	}
+	return out
+}
 
 // scriptFinding reports one application's last AppleScript result.
 func scriptFinding(term string, s Script) doctor.Finding {

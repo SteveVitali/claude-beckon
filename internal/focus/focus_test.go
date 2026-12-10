@@ -145,7 +145,7 @@ func TestDegradeLadder(t *testing.T) {
 			&Target{Kind: agent.Interactive, PID: 700, Env: map[string]string{"ZED_TERM": "true"}}, App, 0,
 			[]string{"open -a /Applications/Zed.app"}},
 		{"unknown terminal, no ancestor → nothing", nil, &Target{Kind: agent.Interactive, PID: 700}, None, 0, nil},
-		{"tmux is T10's → GUI ancestor", func(r *rig) { r.procs = zed },
+		{"tmux, no tmux program → GUI ancestor", func(r *rig) { r.procs = zed },
 			&Target{Kind: agent.Interactive, PID: 700, Env: map[string]string{"TMUX": "/tmp/t,1,0", "ITERM_SESSION_ID": "w0t0p0:" + uuid}},
 			App, 0, []string{"open -a /Applications/Zed.app"}},
 	}
@@ -283,7 +283,7 @@ func TestAttachOpensATabThenReusesIt(t *testing.T) {
 }
 
 // The attach tab opens in the configured main terminal: Terminal.app opens a
-// window; a terminal T8 cannot open tabs in (T10's) is activated; a refused
+// window; a terminal focus cannot open tabs in is activated; a refused
 // attach command activates the main terminal.
 func TestAttachTerminals(t *testing.T) {
 	argv := []string{"/usr/bin/env", "CLAUDE_CONFIG_DIR=/Users/s/.claude", "/Users/s/.local/bin/claude", "attach", "5d705e9a"}
@@ -435,9 +435,9 @@ func TestTerminalOf(t *testing.T) {
 	}{
 		{map[string]string{"ITERM_SESSION_ID": id}, ITerm2},
 		{map[string]string{"TERM_PROGRAM": "iTerm.app"}, ITerm2},
-		{map[string]string{"ITERM_SESSION_ID": id, "TERM_PROGRAM": "vscode"}, ""},
+		{map[string]string{"ITERM_SESSION_ID": id, "TERM_PROGRAM": "vscode"}, VSCode},
 		{map[string]string{"ITERM_SESSION_ID": id, "TERM_PROGRAM": "Apple_Terminal"}, Terminal},
-		{map[string]string{"ITERM_SESSION_ID": id, "TERM_PROGRAM": "iTerm.app", "TMUX": "/tmp/t,1,0"}, ""},
+		{map[string]string{"ITERM_SESSION_ID": id, "TERM_PROGRAM": "iTerm.app", "TMUX": "/tmp/t,1,0"}, Tmux},
 		{nil, ""},
 	} {
 		if got := TerminalOf(c.env); got != c.want {
@@ -486,6 +486,14 @@ func TestGUIAncestor(t *testing.T) {
 	if got := guiAncestor(ps, 12); got != "/Applications/Visual Studio Code.app" {
 		t.Errorf("editor: %q", got)
 	}
+	for args, want := range map[string]string{
+		"/Applications/Visual Studio Code - Insiders.app/Contents/MacOS/Electron": "/Applications/Visual Studio Code - Insiders.app",
+		"/usr/local/bin/run -a Some.app/Contents/MacOS/x":                         "",
+	} {
+		if got, _ := appBundle(args); got != want {
+			t.Errorf("appBundle(%q) = %q, want %q", args, got, want)
+		}
+	}
 	f := &Focuser{Procs: func() ([]Proc, error) { return ps, nil }}
 	if term, _ := f.host(22); term != ITerm2 {
 		t.Errorf("iTermServer: %q", term)
@@ -523,7 +531,7 @@ func TestPresenceInputs(t *testing.T) {
 	if _, err := tm.Current(); err == nil {
 		t.Error("a failed script read as an answer")
 	}
-	if _, _, _, ok := p.Locate(map[string]string{"TERM_PROGRAM": "ghostty"}, ""); ok {
-		t.Error("ghostty has no presence input until T10")
+	if _, _, _, ok := p.Locate(map[string]string{"TERM_PROGRAM": "Hyper"}, ""); ok {
+		t.Error("an unknown terminal has a presence input")
 	}
 }

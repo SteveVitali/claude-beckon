@@ -10,18 +10,8 @@ import "github.com/SteveVitali/claude-beckon/internal/osa"
 func (f *Focuser) attach(r *Result, t Target) {
 	if c, ok := attachClient(f.processes(), t.Job); ok {
 		r.step("attach client pid %d on %s", c.PID, c.TTY)
-		switch term, app := f.host(c.PID); term {
-		case ITerm2:
-			f.iterm2(r, "", c.TTY)
-		case Terminal:
-			f.terminal(r, c.TTY)
-		default:
-			if app == "" {
-				r.step("no terminal application found above pid %d", c.PID)
-				f.activate(r, f.MainTerminal())
-			} else {
-				f.activateApp(r, app)
-			}
+		if !f.hosted(r, c.PID, c.TTY) {
+			f.activate(r, f.MainTerminal())
 		}
 		if r.Level != None {
 			r.Adapter = "attach"
@@ -46,8 +36,9 @@ func (f *Focuser) attach(r *Result, t Target) {
 	f.activate(r, term)
 }
 
-// newTab opens the attach tab in term; a terminal T8 cannot open tabs in
-// (T10's) is only activated.
+// newTab opens the attach tab (a background session's, or a tmux session's
+// with no client) in term. Only iTerm2 and Terminal.app open one; any other
+// main terminal is activated.
 func (f *Focuser) newTab(r *Result, term, line string) {
 	var src []string
 	switch term {
