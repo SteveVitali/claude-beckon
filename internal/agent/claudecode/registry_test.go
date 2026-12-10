@@ -134,7 +134,9 @@ func TestPollSessionsMtimeCache(t *testing.T) {
 }
 
 // procStart is UTC (a live check found every record 5 h off when it was read
-// as local time); startedAt disambiguates a local rendering.
+// as local time). A process can start hours before its session (a bg-spare
+// is claimed later), so only an impossible reading, after startedAt, is
+// re-read as local (ADR-019).
 func TestProcStart(t *testing.T) {
 	started := time.Date(2026, 12, 9, 16, 0, 7, 944e6, time.UTC).UnixMilli()
 	if got := procStart("Wed Dec  9 16:00:07 2026", started); !got.Equal(time.Date(2026, 12, 9, 16, 0, 7, 0, time.UTC)) {
@@ -147,8 +149,12 @@ func TestProcStart(t *testing.T) {
 	old := time.Local
 	time.Local = loc
 	defer func() { time.Local = old }()
-	if got := procStart("Wed Dec  9 11:00:07 2026", started); !got.Equal(time.Date(2026, 12, 9, 16, 0, 7, 0, time.UTC)) {
-		t.Errorf("local rendering: %v", got)
+	// Converted pin (BM-TEST-01, T8a): this reading, 5 h before startedAt in
+	// UTC-5, was taken for a local rendering of 16:00:07Z. A process that
+	// started 5 h before its session renders the same text, and that is what
+	// it is: the UTC reading (GATE-G1 evidence 9(b), ADR-019).
+	if got := procStart("Wed Dec  9 11:00:07 2026", started); !got.Equal(time.Date(2026, 12, 9, 11, 0, 7, 0, time.UTC)) {
+		t.Errorf("pre-started process: %v", got)
 	}
 	if !procStart("yesterday", started).IsZero() {
 		t.Error("garbage parsed")
