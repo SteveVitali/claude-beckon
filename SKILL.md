@@ -24,17 +24,20 @@ each.
 
 1. **Always start with `claude-beckon doctor`.** Read it out loud: every line is `ok`, `warn`, `FAIL` or `info` with
    its evidence (paths, versions, the service label, the notifier's permission and alert style). It exits 1 when a
-   check FAILs; `doctor --json` gives `{check, status, evidence}` per check.
+   check FAILs; `doctor --json` gives `{schema, checks, fixed}`, each of `checks` a `{check, status, evidence}`.
 2. **`init` is the command that changes things.** Run `claude-beckon init --dry-run` first and show the user what
    it would do. `init` backs up each `settings.json` once (`settings.json.claude-beckon-backup`), adds only
    beckon's hook handlers, installs the daemon service (LaunchAgent `com.claude-beckon.daemon`, or the systemd user
-   unit `claude-beckon.service`) and registers terminal-notifier with LaunchServices. It is idempotent.
+   unit `claude-beckon.service`) and registers terminal-notifier with LaunchServices. On macOS it also posts one
+   test banner for the terminal it runs in. It is idempotent.
 3. **`doctor --fix` applies only the safe remedies:** it reinstalls missing hook handlers, registers
-   terminal-notifier, and restarts the daemon. It posts a test banner after registering — tell the user first.
+   terminal-notifier, and starts the daemon (restarting it when its heartbeat is stale; on Linux it leaves a daemon
+   run by Homebrew's unit to `brew services`). It posts a test banner after registering, or when terminal-notifier
+   was never allowed to post — tell the user first.
 4. **Never edit `settings.json` by hand for beckon,** and never touch another program's hooks. `init` and
    `uninstall` touch only beckon's handlers.
-5. **Ask before anything visible.** `notify --test` posts a banner and the first post or click may raise a macOS
-   permission prompt; say so before running it.
+5. **Ask before anything visible.** `notify --test`, `init` and `doctor --fix` can post a banner, and the first
+   post or click may raise a macOS permission prompt; say so before running them.
 
 ## Command reference
 
@@ -45,7 +48,7 @@ claude-beckon uninstall [--dry-run]
 claude-beckon status [--json] [--all] [--line] [--ascii]
 claude-beckon watch
 claude-beckon focus (--banner KEY | --key KEY | --pid PID | NAME)
-claude-beckon mute SESSION [--for 2h] | unmute SESSION | snooze SESSION
+claude-beckon mute SESSION [--for 2h] | unmute SESSION | snooze SESSION [--for 30m]
 claude-beckon notify --test [--kind blocked|done|error]
 claude-beckon menubar install [--app swiftbar|xbar] | menubar uninstall
 claude-beckon daemon run | start | stop | status [--json]
@@ -60,16 +63,17 @@ example a second daemon). `focus` always exits 0.
 
 One row per live session, those that need the user first: `▲` blocked (a permission, a question, a plan), `✖`
 error, `◆` done and not yet seen, `●` working, `◐` background (the turn is over but shells, subagents or
-background tasks still run — **not** waiting for the user), `○` idle. `status --json` is the daemon's
-`state.json` session array; `status --all` adds headless and exited sessions. When the daemon is down, `status`
-computes the state itself and says so under the table.
+background tasks still run — **not** waiting for the user), `○` idle. `status --json` is
+`{schema, source, sessions}`: `sessions` is the daemon's `state.json` session array, `source` is `daemon` or
+`computed`. `status --all` adds headless and exited sessions. When the daemon is down, `status` computes the
+state itself and says so under the table.
 
 ## Diagnosing the common complaints
 
 | Complaint | What to check in `doctor` | Fix |
 |---|---|---|
 | "No notification at all" | `hooks <config dir>` rows; `daemon`; `notifier authorization` | `claude-beckon init` for missing hooks (or `doctor --fix`); `claude-beckon daemon start`; allow terminal-notifier in System Settings > Notifications |
-| "No notification for one session" | is it headless (`status --all` indents it)? a profile dir `init` did not find (a `~/.claude-<name>` dir counts only with a `.claude-as` marker, `sessions/` or `projects/`)? | headless sessions never notify; add the dir to `sources.config_dirs` (the daemon picks it up) and re-run `init` |
+| "No notification for one session" | is it headless (`status --all` lists it, under its parent session when that is shown)? a profile dir `init` did not find (a `~/.claude-<name>` dir counts only with a `.claude-as` marker, `sessions/` or `projects/`)? | headless sessions never notify; add the dir to `sources.config_dirs` (the daemon picks it up) and re-run `init` |
 | "Finished turns don't notify" | `config dump`: `notify.turn_done`, `notify.min_turn` | turns shorter than `min_turn` (30 s) are skipped on purpose |
 | "The click does nothing" | `focus automation`, `focus last`, `focus <terminal>` | allow terminal-notifier under System Settings > Privacy & Security > Automation; some terminals are app-level only (see docs/CAPABILITIES.md) |
 | "Banners have no text" | `notifier previews` | set Show previews to Always for terminal-notifier |
@@ -80,9 +84,10 @@ computes the state itself and says so under the table.
 
 TOML at `${XDG_CONFIG_HOME:-~/.config}/claude-beckon/config.toml`; every key is optional. `config dump` prints
 the resolved configuration and `config validate` reports problems. The daemon applies every change without a
-restart (a changed `[notifier]` switches the delivery adapter; new `sources.config_dirs` are listed at once);
-environment overrides take effect when the daemon starts. Environment overrides: `CLAUDE_BECKON_CONFIG`, `CLAUDE_BECKON_CONFIG_DIRS`, `CLAUDE_BECKON_STATE_DIR`,
-`CLAUDE_BECKON_NOTIFIER`, `CLAUDE_BECKON_NO_NOTIFY`.
+restart (a changed `[notifier]` switches the delivery adapter; new `sources.config_dirs` are listed at once); a
+file with errors is refused and the last good configuration kept, which `doctor`'s `config reload` row reports.
+Environment overrides (`CLAUDE_BECKON_CONFIG`, `CLAUDE_BECKON_CONFIG_DIRS`, `CLAUDE_BECKON_STATE_DIR`,
+`CLAUDE_BECKON_NOTIFIER`, `CLAUDE_BECKON_NO_NOTIFY`) take effect when the daemon starts.
 
 ## Caveats
 

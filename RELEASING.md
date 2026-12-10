@@ -18,10 +18,10 @@ commit and the commit date), and `claude-beckon version` prints all three. A `go
   by GoReleaser's `brews:` with the terminal-notifier dependency (macOS only) and the `service` block that
   `brew services` runs (`claude-beckon daemon run`);
 - nothing for Windows: the two Windows zips are built into `dist/` and not uploaded (the Windows binary runs
-  `status` only).
+  `status`, `watch`, `config`, `doctor` and `version` only).
 
-`install.sh` reads the release through GitHub's API and verifies the archive against `checksums.txt`; it needs no
-change per release.
+`install.sh` resolves the latest release through GitHub's API (or takes `--version`), downloads it from the
+release, and verifies the archive against `checksums.txt`; it needs no change per release.
 
 ## Checklist
 
@@ -33,6 +33,8 @@ change per release.
    - Claude Code versions in use changed since the last release? Re-record the golden traces
      (`tools/trace-capture`, `testdata/traces/`) and run the suite against them (spec §15.3).
    - Update `docs/CAPABILITIES.md`: each terminal row verified or documented-only, with its evidence (REQ-PR-9).
+   - Close, or re-defer with the operator, the `docs/tickets/DEFERRALS.md` rows due before this tag (v1.0.1:
+     the owed live checks D-GA-1…D-GA-15).
    - The Linux GNOME check (REQ-PL-2, once per release): on a GNOME desktop, a blocked session's banner appears,
      a second post replaces it, clicking it focuses the pane, and `notify --test` reports the click.
 
@@ -43,7 +45,7 @@ change per release.
    ```
 
    It runs `goreleaser release --snapshot --clean` (all six builds, the formula rendered into `dist/`, nothing
-   published), then checks the archives, `checksums.txt`, that the binaries report their version and a `go install`
+   published), then checks the archives, `checksums.txt`, that the host's binary reports its version and a `go install`
    build reports `dev`, the formula's dependency, service and digests, and that `install.sh` installs this build
    from a local directory and refuses a tampered or unlisted archive. CI runs it on every pull request.
 
@@ -55,8 +57,8 @@ change per release.
    tools/privacy-check.sh --text /tmp/notes.md
    ```
 
-   GoReleaser's own changelog is disabled (`.goreleaser.yaml`), so a publish without `--release-notes` has an empty
-   body, never the commit subjects. A prerelease needs its own section too (`## [1.3.0-rc.1] — <date>`):
+   GoReleaser's own changelog is disabled (`.goreleaser.yaml`), so a publish without `--release-notes` has only
+   the release footer as its body, never the commit subjects. A prerelease needs its own section too (`## [1.3.0-rc.1] — <date>`):
    `release-notes.sh` reads the exact version and fails without it, and so does the Actions path.
 
 5. **Tag the merge commit on main** (annotated) and push the tag:
@@ -82,7 +84,7 @@ change per release.
    `HOMEBREW_TAP_TOKEN` publishes the GitHub release and only renders the formula into `dist/`, silently. A prerelease tag (`v1.3.0-rc.1`) never moves the tap.
 
    *Or with Actions:* start the `release` workflow for the tag (Actions → release → Run workflow). It re-runs the
-   tests on the tagged tree first, then writes the notes with `scripts/release-notes.sh` and privacy-checks them;
+   tests on the tagged tree first (on Linux), then writes the notes with `scripts/release-notes.sh` and privacy-checks them;
    it needs the denylist as a `BECKON_PRIVACY_DENYLIST` secret and publishes nothing without it. For the tap it needs a `HOMEBREW_TAP_TOKEN` secret holding a fine-grained token
    with `contents: write` on `SteveVitali/homebrew-tap` only — never a broad personal token in this public
    repository's secrets. Without it, the formula is not pushed.
@@ -91,9 +93,11 @@ change per release.
    - the release has the four archives and `checksums.txt`, and the digests match (`shasum -a 256 -c`);
    - the tap has one new commit, `claude-beckon v1.2.3`, changing only `Formula/claude-beckon.rb`;
    - `sh install.sh --version v1.2.3 --prefix "$(mktemp -d)"` installs it and `version` reports `1.2.3`;
-   - start the **post-release smoke** workflow with the version: on clean macOS and Linux runners it runs
-     `brew install SteveVitali/tap/claude-beckon`, `brew services start claude-beckon` and `doctor`
-     (`scripts/brew-smoke.sh`), and keeps their output as an artifact.
+   - start the **post-release smoke** workflow with the version: on clean macOS (Apple silicon and Intel) and
+     Linux runners it runs `brew install SteveVitali/tap/claude-beckon` (checking the version and `brew test`),
+     `brew services start claude-beckon` and `doctor` with no FAIL (on Linux, `notifier` excepted), plus `init`
+     (after `doctor` on macOS, before the service on one Linux row; `scripts/brew-smoke.sh`), and keeps their output
+     as an artifact.
 
    Do not `brew install` or `brew services start` on a machine that already runs beckon from `init`: a second
    daemon is refused, but the two services fight over it.
