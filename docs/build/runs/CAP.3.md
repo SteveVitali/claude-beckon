@@ -7,6 +7,8 @@
 - **Harness:** claude-code/claude-opus-5-5[1m]/subagent
 - **Skills:** agent-skills 7b8089f (/Users/stevenvitali/agent-skills-extstate-fix)
 - **Started:** 2026-12-10T19:47:19Z
+- **Closed:** 2026-12-10T20:35:28Z
+- **ci:** pass #19@5399d3a (brew-rehearsal (macOS) 48641058251; brew-rehearsal (Linux, brew services) 48641058251; brew-rehearsal (Linux, init first) 48641058251; test (macos-latest) 48641058251; test (ubuntu-latest) 48641058251; windows-build 48641058251; lint 48641058251; privacy 48641058251; release-rehearsal 48641058251)
 
 ## Deferrals read
 I read `docs/tickets/DEFERRALS.md` in full before planning. These rows are OPEN: D-T8-3, D-T9-4, D-T10-1…D-T10-10,
@@ -234,5 +236,16 @@ v1.0.1 is an operator decision recorded in `CAPSTONE_CLOSURE.md` §5, not a defe
   - **Fix:** `sigStop`/`sigCont` move into `signals_unix_test.go`, with a `!unix` stub. `go vet ./...` is clean for
     darwin/arm64, linux/amd64, windows/amd64 and windows/arm64.
 
+- **E19:** CI on 5399d3a, read with `ci-boundary.sh --pr 19 --json docs/build/logs/ci-CAP.3.json` (the
+  `--ledger … --ticket CAP.3 --stack` form found no PR before the closeout names it) → `ci: pass #19@5399d3a (brew-rehearsal (macOS) 48641058251; brew-rehearsal (Linux, brew services) 48641058251; brew-rehearsal (Linux, init first) 48641058251; test (macos-latest) 48641058251; test (ubuntu-latest) 48641058251; windows-build 48641058251; lint 48641058251; privacy 48641058251; release-rehearsal 48641058251)`.
+
 ## Evidence report
-(The final report is in `docs/build/pr/CAP.3.md`.)
+The PR body `docs/build/pr/CAP.3.md` is the report.
+- **AC outcomes:**
+  - AC1–AC5 are met, at the layers in the gap table.
+  - AC6 is met at close: CI passes on #19@5399d3a, and BUILD_INDEX and LEDGER are advanced in the closeout commit.
+- **Not run:**
+  - S1 (optional);
+  - any live leg (offline-only run; the owed legs are list (b)).
+- **Layer:** CAP.3's fixes reach `fixture-verified`. The Linux restart-loop bound is observed on a clean CI
+  runner. The build's highest layer is still `public` (v1.0.0), and the fixes are unreleased.
