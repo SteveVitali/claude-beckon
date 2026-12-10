@@ -104,6 +104,7 @@ a human can drive it by hand from this table alone.
 - **Project rule — never touch the operator's live Claude Code config for development.** Tests use a throwaway HOME; live checks use sandbox sessions (`claude --settings <file>`, cwd under `/private/tmp`, `CLAUDE_CONFIG_DIR` of the operator's choosing). Never edit `~/.claude*/settings.json`, never `kill` a session you didn't start.
 - **Project rule — consent before visible or installing actions** on the operator's machine (opening windows/tabs, posting banners, `brew install`, granting permissions): announce first, and ask when not already authorised in the ledger.
 - **Project rule — spec first.** A behaviour change goes through the spec amendment protocol (banner above), never straight into code.
+- **Project rule — privacy (public repo).** Never commit the operator's real session titles, other-work prompts, private project names, personal activity, screenshots of the operator's screen or any secret; use the placeholders (`operator-session-A`, `other-project-A`, `other-work-prompt-A`, `(another app)`). The hooks run `tools/privacy-check.sh`, and a worker runs `tools/privacy-check.sh --staged` before every commit (ADR-020; AGENTS.md § Privacy).
 
 ## Out of scope
 - Spec §1.3 non-goals: answering prompts or approving permissions from a notification; remote/SSH sessions;

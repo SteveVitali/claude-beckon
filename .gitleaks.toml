@@ -1,0 +1,14 @@
+# gitleaks config (T8b, ADR-020): the default rules plus triaged false positives only, each scoped by rule and path.
+[extend]
+useDefault = true
+
+[[allowlists]]
+# generic-api-key flags beckon's banner keys (`beckon.` + 12 hex: a hash of a session key, ADR-014), which are
+# not credentials: the test constant in terminalnotifier_test.go and a decision record quoted in the GATE-G1
+# evidence. Triaged in docs/build/runs/T8b.md.
+description = "beckon banner keys are not secrets"
+targetRules = ["generic-api-key"]
+condition = "AND"
+paths = ['''^internal/notify/terminalnotifier_test\.go$''', '''^docs/build/reports/GATE-G1-live-evidence\.md$''']
+regexTarget = "secret"
+regexes = ['''^beckon\.[0-9a-f]{12}$''']

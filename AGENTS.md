@@ -51,6 +51,18 @@ ratified.
 - CI's lint runs the go.mod toolchain's gofmt (Go 1.23), which can disagree with a newer local gofmt on comment
   alignment: check with `$(GOTOOLCHAIN=go1.23.12 go env GOROOT)/bin/gofmt -l .` before pushing.
 
+## Privacy (public repo)
+`SteveVitali/claude-beckon` is public (ADR-020).
+- Never commit the operator's real session titles, prompts about other work, private or unpublished project names,
+  personal activity (e.g. which other app was frontmost), screenshots of the operator's screen, or any secret. That
+  covers code, fixtures, docs, build records, commit messages and PR text.
+- Write placeholders instead: `` `operator-session-A` ``, `` `other-project-A` ``, `` `other-work-prompt-A` `` in
+  prose; `[operator session A]` inside the operator's quoted words; `` `(another app)` `` for activity; a
+  syntax-valid form such as `operator-session-a` in fixtures.
+- The private denylist lives at `~/.config/claude-beckon-dev/denylist` (0600, never committed). The repo's
+  pre-commit and commit-msg hooks run the check (`tools/privacy-check.sh --install-hook`), and a worker runs
+  `tools/privacy-check.sh --staged` itself before every commit. Exit 2 (no denylist) is never green.
+
 ## Build memory
 
 This repo uses committed build memory (agent-skills `build-memory` v2). If you are running a

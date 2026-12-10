@@ -91,3 +91,25 @@ jobs:
             GOOS="${target%/*}" GOARCH="${target#*/}" go build -trimpath ./...
             GOOS="${target%/*}" GOARCH="${target#*/}" go vet ./...
           done
+
+  # T8b / ADR-020: no secret anywhere in the history (gitleaks, pinned, no licence key or repo secret), then the
+  # privacy guard's own logic. The private denylist never reaches CI: the self-test proves the script's logic, not
+  # its coverage; coverage is the local hooks' job.
+  privacy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: gitleaks v8.30.1 over the full history
+        env:
+          GITLEAKS_SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
+        run: |
+          cd "$RUNNER_TEMP"
+          curl -fsSLo gitleaks.tar.gz https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz
+          echo "$GITLEAKS_SHA256  gitleaks.tar.gz" | sha256sum -c -
+          tar -xzf gitleaks.tar.gz gitleaks
+          ./gitleaks version
+          ./gitleaks git --redact --no-banner --config "$GITHUB_WORKSPACE/.gitleaks.toml" "$GITHUB_WORKSPACE"
+      - name: privacy-check self-test
+        run: bash tools/privacy-check.sh --self-test
