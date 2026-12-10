@@ -218,5 +218,21 @@ v1.0.1 is an operator decision recorded in `CAPSTONE_CLOSURE.md` §5, not a defe
 - **E17:** `go test -race -count=1 ./...` on the final code tree (started after the last code edit) → 22 packages
   ok, exit 0. `check-build-memory.sh .` → no violations.
 
+- **E18: CI on cbf2d59** (PR #19, run 48640343974).
+  - **Failed:**
+    - `lint` and `windows-build`: `vet: cmd/claude-beckon/integration_test.go:336:35: undefined: syscall.SIGSTOP`
+      when vetting for Windows. CAP.3 caused this.
+  - **Passed:**
+    - test on macOS and Ubuntu, privacy and release-rehearsal;
+    - brew-rehearsal (macOS);
+    - brew-rehearsal (Linux, brew services `--init-after`): init printed "homebrew.claude-beckon.service runs the
+      daemon (pid 2897), so claude-beckon.service is not installed", and `daemon status` showed "running (…,
+      service homebrew.claude-beckon.service …)";
+    - brew-rehearsal (Linux, init first): Homebrew's unit is `ActiveState=failed Result=exit-code NRestarts=5`,
+      "Homebrew's unit restarts: 5, then 5 15 s later". So systemd's start limit stopped the loop, which ADR-027
+      claimed and is now observed on a clean runner.
+  - **Fix:** `sigStop`/`sigCont` move into `signals_unix_test.go`, with a `!unix` stub. `go vet ./...` is clean for
+    darwin/arm64, linux/amd64, windows/amd64 and windows/arm64.
+
 ## Evidence report
 (The final report is in `docs/build/pr/CAP.3.md`.)

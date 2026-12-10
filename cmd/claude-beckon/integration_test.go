@@ -333,8 +333,8 @@ func TestDaemonProcessKillAndRestart(t *testing.T) {
 	hookEvent := func(n int, running *exec.Cmd, blocked bool) {
 		t.Helper()
 		if running != nil {
-			running.Process.Signal(syscall.SIGSTOP)
-			defer running.Process.Signal(syscall.SIGCONT)
+			running.Process.Signal(sigStop)
+			defer running.Process.Signal(sigCont)
 		}
 		for attempt := 1; ; attempt++ {
 			dir := spool.Dir(stateDir)
