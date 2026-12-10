@@ -38,8 +38,12 @@ const BudgetEnv = "BECKON_BUDGET_DURATION"
 // ledger). Banners go to a terminal-notifier stand-in. CPU is the daemon's and its children's (ioreg, osascript,
 // terminal-notifier, `claude agents --json`) between the "usage" lines it
 // logs once started and at its stop, over that wall time; RSS is its peak.
-// A short run measures the steady state; the full run (BudgetEnv=10m) also
-// holds the whole run, start-up included, to the budget.
+// REQ-PR-6's CPU budget is an average over 10 minutes, so only a run that
+// long (BudgetEnv=10m, run 2 in the T9 run ledger) is held to it, steady and
+// whole. The default 20 s run (CI) checks the reading itself, the sessions
+// and the RSS budget, and logs its CPU: a 20 s window on a shared runner is
+// not the budget's measurement (PR #12's first macOS run read 1.010 % steady
+// over 15 events).
 func TestDaemonResourceBudget(t *testing.T) {
 	if testing.Short() {
 		t.Skip("measures the daemon in real time")
@@ -195,8 +199,11 @@ func TestDaemonResourceBudget(t *testing.T) {
 	if len(snap.Sessions) != n {
 		t.Errorf("tracked %d sessions, want %d", len(snap.Sessions), n)
 	}
-	if steady >= 1 || dur >= 10*time.Minute && whole >= 1 {
-		t.Errorf("CPU %.3f%% steady, %.3f%% whole, of one core: budget < 1%%", steady, whole)
+	if b.CPU <= 0 || steady < 0 {
+		t.Errorf("no CPU reading: %+v → %+v", a, b)
+	}
+	if dur >= 10*time.Minute && (steady >= 1 || whole >= 1) {
+		t.Errorf("CPU %.3f%% steady, %.3f%% whole, of one core over %s: budget < 1%%", steady, whole, wall.Round(time.Second))
 	}
 	if b.MaxRSS <= 0 || b.MaxRSS >= 50<<20 {
 		t.Errorf("peak RSS %d bytes, budget < 50 MB", b.MaxRSS)

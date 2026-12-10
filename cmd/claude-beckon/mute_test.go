@@ -4,6 +4,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -64,6 +65,9 @@ func TestMuteCommands(t *testing.T) {
 // ioreg for HID idle and the lock, the terminal's own read-only AppleScript
 // for its current pane — exact argv through shims (REQ-TS-3).
 func TestDaemonPresenceWiring(t *testing.T) {
+	if runtime.GOOS != "darwin" {
+		t.Skip("the ioreg presence inputs are macOS's (machine_other.go reads none)")
+	}
 	r := newMacRig(t)
 	if o := r.g.daemonOptions(r.g.exe, io.Discard); o.Suppress != nil || o.Presence != nil {
 		t.Fatal("presence without ioreg")
