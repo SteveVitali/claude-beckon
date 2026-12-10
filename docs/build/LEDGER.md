@@ -34,7 +34,7 @@ autonomy:        checkpoint
 mergePolicy:     AUTO-BOTTOM-UP           # NONE | OPERATOR | AUTO-BOTTOM-UP
 round:           1
 harness:         claude-code/claude-opus-5-5[1m]/subagent   # optional: <harness>/<model-id>/<tier>
-updatedAt:       2026-12-10T08:34:53Z
+updatedAt:       2026-12-10T08:35:54Z
 ```
 
 ## OPEN FINDINGS
@@ -69,6 +69,7 @@ updatedAt:       2026-12-10T08:34:53Z
 | 2026-12-10T08:34:53Z | T9 | product | ended-session click | "Follow spec: activate (Recommended)" (CLI question tool) | a click on an ended background session's banner takes REQ-CL-4's exited fallback (activate the terminal app), never opens `claude attach`; T9 fixes it as a conformance bug (T8a run ledger open finding) | decision |
 | 2026-12-10T08:34:53Z | HUMAN-H1 | human | repo visibility | "I've already made it public, so we may want to scrub now and let me know if anything sensitive got leaked" (CLI question tool, free text) | fact: SteveVitali/claude-beckon is PUBLIC (GitHub: public since 2026-12-09T07:39:44Z, 0 forks); H1 item 2 (visibility) answered as public. The scrub request is tentative → restated with options as a yes/no question before any scrub (BM-GATE-06); leak audit run (gitleaks over all refs + PR text: no credentials) | decision |
 | 2026-12-10T08:34:53Z | HUMAN-H1 | human | tag v1.0.0 + release + tap commit | "Authorise, if all green" (CLI question tool) | T13 may tag v1.0.0, publish the GitHub release and commit the homebrew-tap formula · expires: T13 · voided-by: any of T9–T12 not landing CI-green, a new blocking finding, the HOMEBREW_TAP_TOKEN secret not provided (provided: yes/no recorded only), or the operator revoking it | pre-authorization |
+| 2026-12-10T08:35:54Z | HUMAN-H1 | human | scrub of the public repo | "Forward scrub + guard (Recommended)" (CLI question tool, after the leak-audit restatement) | insert a ticket before T9 that redacts the operator's real session titles and other-project names from the current tree (frozen/protected records get an appended redaction ADR + redaction notes, never a history rewrite) and adds a guard so no later worker commits real session titles, prompts or other-project names; old commits keep the text (no force-push, no history rewrite) | decision |
 
 ## RETURN PASS
 
