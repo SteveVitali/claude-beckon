@@ -18,30 +18,42 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-latest, ubuntu-latest]
+        # macos-latest is Apple silicon; macos-15-intel installs the darwin/amd64 archive (REQ-PL-1). A Linux
+        # runner has no desktop notification server: doctor's `notifier` FAIL is the one allowed there.
+        include:
+          - os: macos-latest
+            name: macOS arm64
+            args: --init-after --doctor-must-pass
+          - os: macos-15-intel
+            name: macOS amd64
+            args: --init-after --doctor-must-pass
+          - os: ubuntu-latest
+            name: Linux, brew services
+            args: --doctor-must-pass --allow-fail notifier
+          - os: ubuntu-latest
+            name: Linux, init first
+            args: --init-first --doctor-must-pass --allow-fail notifier
+    name: smoke (${{ matrix.name }})
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
-      - name: brew install → brew services start → doctor (macOS)
-        if: runner.os == 'macOS'
-        env:
-          SMOKE_OUT: ${{ runner.temp }}/smoke-out
-          VERSION: ${{ inputs.version }}
-        run: scripts/brew-smoke.sh --expect-version "$VERSION"
-      - name: init → brew install → brew services start → doctor (Linux)
+      - name: A systemd user manager (Linux)
         if: runner.os == 'Linux'
-        env:
-          SMOKE_OUT: ${{ runner.temp }}/smoke-out
-          VERSION: ${{ inputs.version }}
         run: |
           sudo loginctl enable-linger "$(id -un)"
-          export XDG_RUNTIME_DIR="/run/user/$(id -u)"
-          for _ in 1 2 3 4 5 6 7 8 9 10; do [ -S "$XDG_RUNTIME_DIR/bus" ] && break; sleep 1; done
-          eval "$(/home/linuxbrew/.linuxbrew/bin/brew shellenv)"
-          scripts/brew-smoke.sh --expect-version "$VERSION" --init-first
+          echo "XDG_RUNTIME_DIR=/run/user/$(id -u)" >> "$GITHUB_ENV"
+          for _ in 1 2 3 4 5 6 7 8 9 10; do [ -S "/run/user/$(id -u)/bus" ] && break; sleep 1; done
+          echo "/home/linuxbrew/.linuxbrew/bin" >> "$GITHUB_PATH"
+      - name: brew install SteveVitali/tap/claude-beckon → brew services start → doctor
+        env:
+          SMOKE_OUT: ${{ runner.temp }}/smoke-out
+          VERSION: ${{ inputs.version }}
+          ARGS: ${{ matrix.args }}
+        # ARGS is a fixed matrix value; split on purpose. VERSION is passed as one argument.
+        run: scripts/brew-smoke.sh --expect-version "$VERSION" $ARGS
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: smoke-${{ matrix.os }}
+          name: smoke-${{ strategy.job-index }}
           retention-days: 30
           path: ${{ runner.temp }}/smoke-out/

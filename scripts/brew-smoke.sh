@@ -4,18 +4,26 @@
 # on a throwaway machine (a GitHub Actions runner). It installs a daemon, so it
 # refuses to run anywhere else.
 #
-#   scripts/brew-smoke.sh [--local <dist dir>] [--expect-version <v>] [--init-first] [--doctor-must-pass]
+#   scripts/brew-smoke.sh [--local <dist dir>] [--expect-version <v>] [--init-first | --init-after]
+#                         [--doctor-must-pass [--allow-fail <check>]...]
 #
 #   --local DIST        install the formula of a snapshot build (scripts/release-check.sh),
 #                       from a local tap whose URLs point at DIST's archives; default:
 #                       SteveVitali/tap/claude-beckon, the published formula
 #   --expect-version V  `claude-beckon version` must report V
 #   --init-first        run `claude-beckon init` before `brew services start` (the
-#                       order README's Linux warning is about: one daemon must remain)
+#                       order README's Linux warning is about): one daemon must remain,
+#                       run by init's claude-beckon.service
+#   --init-after        macOS: after doctor, run `claude-beckon init`, which must see
+#                       Homebrew's service and install no LaunchAgent (REQ-F-9)
 #   --doctor-must-pass  exit 1 when doctor FAILs a check (otherwise it is reported)
+#   --allow-fail CHECK  with --doctor-must-pass, a FAIL of this one doctor check is reported
+#                       as an exception of the machine and not counted (e.g. `notifier` on
+#                       a Linux runner, which has no desktop notification server)
 #
 # Prints every step's evidence; writes doctor.json and smoke.txt into $SMOKE_OUT
-# (default ./smoke-out). Exit 1 when the install, the service or the daemon fails.
+# (default ./smoke-out). Exit 1 when the install, the service, the daemon or the service
+# that runs it is wrong.
 set -eu
 
 die() { echo "brew-smoke: $*" >&2; exit 1; }
@@ -26,13 +34,17 @@ die() { echo "brew-smoke: $*" >&2; exit 1; }
 local_dist=""
 expect=""
 init_first=0
+init_after=0
 must_pass=0
+allowed=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --local) [ $# -ge 2 ] || die "--local needs a value"; local_dist="$2"; shift 2 ;;
     --expect-version) [ $# -ge 2 ] || die "--expect-version needs a value"; expect="$2"; shift 2 ;;
     --init-first) init_first=1; shift ;;
+    --init-after) init_after=1; shift ;;
     --doctor-must-pass) must_pass=1; shift ;;
+    --allow-fail) [ $# -ge 2 ] || die "--allow-fail needs a value"; allowed="$allowed|$2|"; shift 2 ;;
     *) die "unknown argument: $1" ;;
   esac
 done
@@ -43,6 +55,16 @@ log="$out_dir/smoke.txt"
 : >"$log"
 say() { printf '%s\n' "$*" | tee -a "$log"; }
 step() { say ""; say "== $*"; }
+# logged CMD...: run it, show and keep its output, and return its exit status
+# (a pipe into tee would return tee's).
+logged() {
+  set +e
+  "$@" >"$out_dir/last.txt" 2>&1
+  status=$?
+  set -e
+  cat "$out_dir/last.txt" | tee -a "$log"
+  return $status
+}
 
 export HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALL_CLEANUP=1 HOMEBREW_NO_ENV_HINTS=1 HOMEBREW_NO_ANALYTICS=1
 command -v brew >/dev/null 2>&1 || die "brew is not on PATH"
@@ -65,12 +87,19 @@ if [ -n "$local_dist" ]; then
 fi
 
 step "brew install $formula"
-brew install "$formula" 2>&1 | tee -a "$log"
+logged brew install "$formula" || die "brew install $formula failed"
 bin="$(brew --prefix)/bin/claude-beckon"
 [ -x "$bin" ] || die "brew install left no $bin"
 if [ "$os" = Darwin ]; then
   [ -x "$(brew --prefix)/bin/terminal-notifier" ] || die "terminal-notifier was not installed with the formula"
   say "terminal-notifier: installed as a dependency"
+fi
+
+step "brew test $formula (the formula's own test block)"
+logged brew test "$formula" || die "brew test $formula failed"
+if [ -z "$local_dist" ]; then
+  step "brew audit $formula (advisory)"
+  logged brew audit --formula "$formula" || say "brew audit: findings above (advisory, not a failure)"
 fi
 
 step "claude-beckon version"
@@ -86,6 +115,8 @@ if [ "$os" = Linux ] && ! systemctl --user show-environment >/dev/null 2>&1; the
   say ""
   say "SKIP: no systemd user manager here (systemctl --user show-environment fails):"
   say "      brew services, the daemon and doctor were not checked"
+  # In CI the workflow sets one up; a skip there means that setup broke.
+  [ "${GITHUB_ACTIONS:-}" != true ] || die "no systemd user manager on this runner"
   exit 0
 fi
 
@@ -94,13 +125,16 @@ if [ "$init_first" -eq 1 ]; then
   # A Claude Code config dir for init to put its hooks in; a runner has none.
   mkdir -p "$HOME/.claude"
   [ -f "$HOME/.claude/settings.json" ] || printf '{}\n' >"$HOME/.claude/settings.json"
-  CLAUDE_BECKON_NO_NOTIFY=1 "$bin" init 2>&1 | tee -a "$log" || say "init exited non-zero"
+  logged env CLAUDE_BECKON_NO_NOTIFY=1 "$bin" init || say "init exited non-zero"
+  want_service="claude-beckon.service"
+elif [ "$os" = Darwin ]; then
+  want_service="homebrew.mxcl.claude-beckon"
+else
+  want_service=""
 fi
 
 step "brew services start claude-beckon"
-if ! brew services start claude-beckon 2>&1 | tee -a "$log"; then
-  die "brew services start failed"
-fi
+logged brew services start claude-beckon || die "brew services start failed"
 
 step "the daemon"
 running=""
@@ -110,28 +144,64 @@ while [ $i -lt 30 ]; do
   i=$((i + 1))
   sleep 1
 done
-"$bin" daemon status 2>&1 | tee -a "$log" || true
-brew services list 2>&1 | tee -a "$log" || true
+logged "$bin" daemon status || true
+logged brew services list || true
 [ -n "$running" ] || die "no daemon was running 30 s after brew services start"
+# Let a refused second daemon (exit 2, retried by its service) come and go first.
+sleep 5
 n="$(pgrep -f 'claude-beckon daemon run' | wc -l | tr -d ' ')"
 say "daemon processes: $n"
-[ "$n" = 1 ] || say "WARNING: $n daemon processes (want 1)"
+[ "$n" = 1 ] || die "$n daemon processes running, want exactly 1"
+if [ -n "$want_service" ]; then
+  if "$bin" daemon status --json | grep -q "\"service\": \"$want_service\""; then
+    say "the daemon runs under $want_service"
+  else
+    die "the daemon does not run under $want_service"
+  fi
+fi
 
 step "claude-beckon doctor"
+logged "$bin" doctor || true
 set +e
-"$bin" doctor 2>&1 | tee -a "$log"
 "$bin" doctor --json >"$out_dir/doctor.json" 2>/dev/null
 rc=$?
 set -e
-fails="$(grep -c '"status": "FAIL"' "$out_dir/doctor.json" || true)"
+# Each FAIL's check name, one per line (doctor --json is indented one space per level).
+sed -n '/"check": /{N;s/.*"check": "\([^"]*\)",[[:space:]]*"status": "FAIL".*/\1/p;}' "$out_dir/doctor.json" >"$out_dir/fails.txt"
+fails="$(grep -c . "$out_dir/fails.txt" || true)"
+counted=0
+while IFS= read -r check; do
+  case "$allowed" in
+    *"|$check|"*) say "doctor FAIL allowed on this machine: $check" ;;
+    *) say "doctor FAIL: $check"; counted=$((counted + 1)) ;;
+  esac
+done <"$out_dir/fails.txt"
 if [ "$rc" -eq 0 ]; then
   say "doctor: green (exit 0, no FAIL)"
+elif [ "$fails" -eq 0 ]; then
+  die "doctor exited $rc without a FAIL in its report"
 else
-  say "doctor: exit $rc, $fails FAIL"
-  [ "$must_pass" -eq 0 ] || die "doctor FAILed (--doctor-must-pass)"
+  say "doctor: exit $rc, $fails FAIL ($counted not allowed)"
+  [ "$must_pass" -eq 0 ] || [ "$counted" -eq 0 ] || die "doctor FAILed (--doctor-must-pass)"
+fi
+
+if [ "$init_after" -eq 1 ]; then
+  step "claude-beckon init (after brew services): no LaunchAgent of its own"
+  mkdir -p "$HOME/.claude"
+  [ -f "$HOME/.claude/settings.json" ] || printf '{}\n' >"$HOME/.claude/settings.json"
+  logged env CLAUDE_BECKON_NO_NOTIFY=1 "$bin" init || say "init exited non-zero"
+  agent="$HOME/Library/LaunchAgents/com.claude-beckon.daemon.plist"
+  [ ! -e "$agent" ] || die "init installed $agent beside Homebrew's service (REQ-F-9)"
+  grep -q "Homebrew's service homebrew.mxcl.claude-beckon runs the daemon" "$out_dir/last.txt" ||
+    die "init did not say it defers to Homebrew's service"
+  say "init: deferred to Homebrew's service, no LaunchAgent written"
+  step "claude-beckon doctor (after init)"
+  logged "$bin" doctor || say "doctor exited non-zero"
 fi
 
 step "brew services stop claude-beckon"
-brew services stop claude-beckon 2>&1 | tee -a "$log" || say "brew services stop exited non-zero"
+logged brew services stop claude-beckon || say "brew services stop exited non-zero"
+n="$(pgrep -f 'claude-beckon daemon run' | wc -l | tr -d ' ')"
+say "daemon processes after the stop: $n"
 say ""
 say "brew-smoke: done"

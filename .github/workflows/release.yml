@@ -1,6 +1,6 @@
 name: release
 
-# ADR-026. No tag trigger: v1.0.0 was published from a maintainer's machine with GoReleaser (RELEASING.md),
+# ADR-026. No tag trigger: v1.0.0 is published from a maintainer's machine with GoReleaser (RELEASING.md),
 # so a tag push starts nothing here and can never race that publish. This workflow is for a later release,
 # started by hand for a tag that already exists. Without a HOMEBREW_TAP_TOKEN secret (a PAT with
 # contents:write on SteveVitali/homebrew-tap only) it publishes the GitHub release and renders the formula

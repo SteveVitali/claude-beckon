@@ -18,7 +18,7 @@ shows every session's true state at a glance:
 Claude Code's own indicators cannot tell a session that is idle from one whose turn ended with a background build
 still running: both show the same tab glyph. beckon keeps its own state model, fed by Claude Code's hooks and its
 session registry, that knows about shells, subagents and background tasks — so a session whose build is still
-running reads `background`, never "waiting for you", and you get one banner when it is really done. It handles
+running reads `background`, never "waiting for you", and a second banner tells you when all of it is done. It handles
 many sessions at once: one banner per session, replaced rather than stacked; a digest when several need you at
 once; escalation for a question left unanswered; mute and snooze; interactive, background (`claude --bg`) and
 [claude-as](https://github.com/SteveVitali/claude-as) profile sessions alike.
@@ -56,8 +56,9 @@ go install github.com/SteveVitali/claude-beckon/cmd/claude-beckon@latest
 
 A `go install` build reports its version as `dev`: the release build stamps the version, commit and date.
 
-Windows builds are made but not published: there, only `status` works, and the hook, daemon and adapters report
-"unsupported platform" in `doctor`.
+Windows builds are made but not published. On Windows `status`, `watch`, `config`, `doctor` and `version` run;
+`init`, the hook, the daemon, `notify`, `focus`, `mute` and `menubar` refuse with exit 2, and `doctor` warns
+that there is no daemon service there.
 
 ## Quick start
 
@@ -69,8 +70,8 @@ claude-beckon notify --test    # a sample banner: clicking it runs the real focu
 claude-beckon status           # every live session's state
 ```
 
-`init` finds every Claude Code config dir (`~/.claude`, claude-as profiles `~/.claude-<name>`,
-`$CLAUDE_CONFIG_DIR`), backs each `settings.json` up once and adds beckon's hook handlers — nothing else in the
+`init` finds every Claude Code config dir (`~/.claude`; `~/.claude-<name>` profiles, such as claude-as makes,
+that hold a `.claude-as` marker, `sessions/` or `projects/`; `$CLAUDE_CONFIG_DIR`), backs each `settings.json` up once and adds beckon's hook handlers — nothing else in the
 file changes. On macOS it installs the daemon as a LaunchAgent and registers terminal-notifier with LaunchServices;
 on Linux as a systemd user unit. The first banner makes macOS ask whether terminal-notifier may post notifications,
 and the first click on a terminal's banner asks for Automation permission for that terminal: allow both.
@@ -101,7 +102,7 @@ claude-beckon`.
 |---|---|
 | `init` | install the hooks, the daemon service and the notifier bootstrap. Idempotent; `--dry-run`, `--force`, `--uninstall` |
 | `uninstall` | remove exactly what `init` installed (alias of `init --uninstall`) |
-| `doctor` | check everything, each line `ok` / `warn` / `FAIL` with its evidence; exits 1 on a FAIL. `--json`, `--fix` (the safe remedies only) |
+| `doctor` | check everything, each line `ok`, `warn`, `FAIL` or `info` with its evidence; exits 1 on a FAIL. `--json`, `--fix` (the safe remedies only) |
 | `status` | one row per live session, those that need you first. `--json`, `--all`, `--line`, `--ascii` |
 | `watch` | `status` as a live full-screen view: `enter` goes to a session, `a` attaches to a background one, `m` mutes it for an hour, `s` snoozes it, `/` filters, `q` quits |
 | `focus` | bring you to a session's terminal (`--banner`, `--key`, `--pid` or its name); what a banner click runs |
@@ -120,10 +121,10 @@ The states, in the order `status` sorts them:
 | | | |
 |---|---|---|
 | `▲` `!` blocked | waiting for you: a permission, a question, a plan to approve | banner after a 2 s grace, then escalations |
-| `✖` `x` error | the turn failed (API error, usage limit) or the session crashed | banner |
+| `✖` `x` error | the turn failed (an API error such as a rate limit) or the session crashed | banner |
 | `◆` `*` done | finished, and you have not looked yet | banner (turns of 30 s or more) |
 | `●` `>` working | a turn is running | — |
-| `◐` `~` background | the turn is over but shells, subagents or background tasks still run | banner when they finish |
+| `◐` `~` background | the turn is over but shells, subagents or background tasks still run | a banner when the turn ends (`notify.background_stop`), and `done` when the work finishes |
 | `○` `.` idle | nothing running, nothing to see | — |
 | `∙` `-` exited | the session ended (`status --all`) | — |
 
@@ -133,9 +134,10 @@ and a `done` banner is taken away when you go to the session.
 ## Status line, watch and menubar
 
 **claude-readout segment.** [claude-readout](https://github.com/SteveVitali/claude-readout) can show
-`beckon 2▲ 1◆ 5● 3◐` in Claude Code's status line: `status --line` prints it from the daemon's state in well
-under 10 ms, and prints nothing when no session needs you (`status.line_when_idle` sets other text). Add a
-`custom` segment to `~/.config/claude-readout/config.toml`:
+`beckon 2▲ 1◆ 5● 3◐` in Claude Code's status line: `status --line` prints it from the daemon's state within
+10 ms, and prints nothing when no session needs you (`status.line_when_idle` sets other text). Add a
+`custom` segment to `~/.config/claude-readout/config.toml`. A file with any `[[segment]]` rows replaces
+claude-readout's default list, so put it in your full list (`claude-readout config dump` prints the one in use):
 
 ```toml
 [[segment]]
@@ -158,8 +160,10 @@ clicking one goes to it. beckon never installs SwiftBar or xbar itself.
 
 Every key is optional: with no file, the defaults apply. `claude-beckon config edit` opens
 `${XDG_CONFIG_HOME:-~/.config}/claude-beckon/config.toml`; `config dump` prints every key with its value;
-`config validate` reports problems by file and key. The daemon picks up a change without a restart; an invalid
-file keeps the last good configuration and `doctor` says why.
+`config validate` reports problems by file and key. The daemon picks up changes to `[notify]` and
+`sources.registry_poll` without a restart (an invalid file keeps the last good configuration, and `doctor` says
+why); after changing anything else, restart it with `claude-beckon daemon stop` and `claude-beckon daemon start`
+(`brew services restart claude-beckon` when Homebrew runs it).
 
 ```toml
 [notify]
@@ -186,7 +190,9 @@ flags.
 
 ## Platforms and terminals
 
-**macOS 14 and later** (Apple silicon and Intel) is first-class: every adapter, launchd, and CI on every change.
+**macOS 14 and later** (Apple silicon and Intel) is first-class: every adapter and launchd, verified on macOS
+14.4, with CI on Apple silicon runners for every change (Intel binaries are cross-compiled; a release is
+installed on an Intel runner too).
 **Linux is tier-2**: banners through the desktop's D-Bus notification server (with `notify-send` as the fallback),
 a systemd user service, focus through tmux, WezTerm and kitty panes and no window raising. It is CI-tested against
 a real D-Bus daemon and libnotify; a check on a GNOME desktop is still owed for this release.
@@ -215,22 +221,24 @@ while you look at that pane, a lock screen) — each is built and tested against
 
 ## What it touches
 
-No network access at runtime, ever — enforced by a test that fails if any package in the binary is a network
-client. No telemetry, no analytics, no update check. No Claude Code setting other than its hooks is touched.
+No network access at runtime, ever — a test fails if the binary links an HTTP, RPC, mail or TLS client package,
+or if any of beckon's own packages imports `net`. No telemetry, no analytics, no update check. No Claude Code setting other than its hooks is touched.
 
 **Writes:**
 
-- beckon's hook handlers in each Claude Code config dir's `settings.json` — `init` only, the real file behind any
-  symlink, backed up once to `settings.json.claude-beckon-backup` beside it; every other key and every other
+- beckon's hook handlers in each Claude Code config dir's `settings.json` — `init` and `doctor --fix` only, the
+  real file behind any symlink, backed up once to `settings.json.claude-beckon-backup` beside it; every other key and every other
   program's handler is left as it was;
 - the daemon service: the LaunchAgent `~/Library/LaunchAgents/com.claude-beckon.daemon.plist` (macOS) or the
   systemd user unit `${XDG_CONFIG_HOME:-~/.config}/systemd/user/claude-beckon.service` (Linux). With
   `brew services`, Homebrew writes its own (`homebrew.mxcl.claude-beckon`, `homebrew.claude-beckon.service`) and
-  logs to `$(brew --prefix)/var/log/claude-beckon.log`;
+  logs to `$(brew --prefix)/var/log/claude-beckon.log`; `init` and `doctor --fix` rewrite `init`'s own;
 - the state dir `${XDG_STATE_HOME:-~/.local/state}/claude-beckon/`: `state.json`, `mutes.json`, the hook's
-  `spool/`, `heartbeat`, `daemon.lock`, `daemon.log`, `events.log`, `focus.json`, and on Linux `dbus-ids.json`;
+  `spool/` (unreadable files set aside in `spool/bad/`), `heartbeat`, `daemon.lock`, `events.log` (and
+  `events.log.1`), `focus.json`, `daemon.log` (the LaunchAgent's output), and on Linux `dbus-ids.json`;
 - the config dir `${XDG_CONFIG_HOME:-~/.config}/claude-beckon/` — only when you run `config edit`;
-- the menubar plugin `claude-beckon.5s.sh` in SwiftBar's or xbar's plugin folder — `menubar install` only;
+- the menubar plugin `claude-beckon.5s.sh` in SwiftBar's or xbar's plugin folder — `menubar install`, and `init`
+  brings an installed one up to date;
 - the LaunchServices registration of terminal-notifier's app bundle (`init`, `doctor --fix`), never the bundle
   itself;
 - the banners themselves, through the notifier.
@@ -245,15 +253,15 @@ client. No telemetry, no analytics, no update check. No Claude Code setting othe
 - to know where you are: `ioreg` (screen lock and idle time), `lsappinfo` (the frontmost app), `ps` (the process
   table);
 - for `doctor` and `menubar`: `plutil` (iTerm2's preferences), `defaults` (SwiftBar's plugin folder);
-- `config edit` runs `$VISUAL` or `$EDITOR`.
+- `config edit` runs `$VISUAL` or `$EDITOR` (else `nano`, `vim` or `vi`).
 
 **Reads:**
 
 - the hook payloads Claude Code hands each hook on stdin;
 - each config dir's session registry `<config dir>/sessions/*.json`, and `claude agents --json`;
 - the process table: each session's process, tty and parents;
-- the config file, `settings.json` (to check beckon's hooks) and, for `doctor`, `.claude.json` and the terminals'
-  versions and preferences; on Linux `/proc/self/cgroup` and the AppArmor profile of `notify-send`.
+- the config file, `settings.json` (to check beckon's hooks) and, for `doctor`, Claude Code's managed settings,
+  `.claude.json` and the terminals' versions and preferences; on Linux `/proc/self/cgroup` and the AppArmor profile of `notify-send`.
 
 ## Caveats
 
@@ -267,8 +275,9 @@ client. No telemetry, no analytics, no update check. No Claude Code setting othe
   does nothing; `notify --test` triggers both prompts while you are watching.
 - **The session registry is not a supported Claude Code interface.** beckon parses it tolerantly and degrades
   when it changes; `doctor` reports what it could not read.
-- **While the daemon is down,** the hook posts the critical banners itself (needs input, failures) and `status`
-  computes the state from the spool. Nothing spooled is lost: the daemon replays it on start.
+- **While the daemon is down,** a permission request or a finished turn still gets its banner: the hook starts a
+  short-lived poster for it (no grace, digest or escalation), and `status` computes the state from the spool.
+  Nothing spooled is lost: the daemon replays it on start.
 - **On Ubuntu 26.04,** AppArmor's `notify-send` profile hides the click actions, so banners posted while the
   daemon is down are not clickable; `doctor` prints the local override that lifts it. The daemon's own banners are
   unaffected.
@@ -301,12 +310,12 @@ claude-beckon uninstall          # = init --uninstall
 
 It removes beckon's handlers from every `settings.json` (every other key stays as it is), stops and removes the
 daemon service and the menubar plugin, and takes beckon's banners away. It never restores the backup over your
-current file — it prints the `cp` line instead — and it leaves the config and state dirs, printing the commands
-that remove them:
+current file — it prints the `cp` line instead — and it leaves the config and state dirs, printing the `rm -rf`
+lines that remove them. Then remove the binary:
 
 ```bash
-rm -rf ~/.config/claude-beckon ~/.local/state/claude-beckon
-brew services stop claude-beckon; brew uninstall claude-beckon   # or: rm ~/.local/bin/claude-beckon
+brew services stop claude-beckon; brew uninstall claude-beckon   # a Homebrew install
+rm ~/.local/bin/claude-beckon                                    # an install.sh install
 ```
 
 ## Using as an Agent Skill
@@ -330,8 +339,8 @@ scripts/release-check.sh   # a GoReleaser snapshot and the checks a release depe
 ```
 
 CI runs on macOS and Linux (blocking: unit, golden traces, shims, integration, the hook's latency gate, the
-no-network test), builds Windows, runs shellcheck, rehearses the release and installs the snapshot's formula with
-`brew` on both platforms. [RELEASING.md](RELEASING.md) is the release process; [docs/CAPABILITIES.md](docs/CAPABILITIES.md)
+no-network test), builds Windows, runs shellcheck, rehearses the release, and installs the snapshot's formula with
+`brew` on clean macOS and Linux runners: `brew services start`, exactly one daemon, `doctor` with no FAIL. [RELEASING.md](RELEASING.md) is the release process; [docs/CAPABILITIES.md](docs/CAPABILITIES.md)
 the terminal matrix; [docs/claude-beckon-spec.md](docs/claude-beckon-spec.md) the specification.
 
 ## Related

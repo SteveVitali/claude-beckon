@@ -64,8 +64,8 @@ while [ $# -gt 0 ]; do
 done
 
 # --- platform ----------------------------------------------------------------
-# The four published targets of .goreleaser.yaml (internal/distcheck asserts the
-# two lists agree). The Windows build is not published.
+# The four published targets of .goreleaser.yaml (cmd/claude-beckon/dist_test.go
+# asserts the two agree). The Windows build is not published.
 
 uname_s="$(uname -s)"
 uname_m="$(uname -m)"
@@ -74,7 +74,8 @@ case "$uname_s" in
   Darwin) os=darwin ;;
   Linux) os=linux ;;
   MINGW* | MSYS* | CYGWIN* | Windows_NT)
-    die "Windows builds are not published. On Windows only \`status\` works; build it with:
+    die "Windows builds are not published (on Windows, status, watch, config and doctor run;
+the hook, the daemon and focus do not). Build it with:
   go install github.com/SteveVitali/claude-beckon/cmd/claude-beckon@latest" ;;
   *) die "unsupported operating system: $uname_s (supported: macOS, Linux)." ;;
 esac
@@ -132,7 +133,8 @@ else
 fi
 
 tmp="$(mktemp -d)"
-trap 'rm -rf "$tmp"' EXIT INT TERM
+trap 'rm -rf "$tmp"' EXIT
+trap 'exit 130' INT TERM
 
 echo "Downloading $archive ($tag)..."
 curl -fsSL "$url" -o "$tmp/$archive" || die "download failed: $url"
@@ -141,7 +143,8 @@ curl -fsSL "$url" -o "$tmp/$archive" || die "download failed: $url"
 # Claude Code then runs on every hook event.
 curl -fsSL "$DOWNLOAD_BASE/$tag/checksums.txt" -o "$tmp/checksums.txt" ||
   die "could not download checksums.txt for $tag."
-expected="$(sed -n "s/^\([0-9a-f]\{64\}\)  *$archive\$/\1/p" "$tmp/checksums.txt")"
+# An exact match on the file name field: the name is data, never a pattern.
+expected="$(awk -v a="$archive" '$2 == a && $1 ~ /^[0-9a-f]+$/ && length($1) == 64 { print $1; exit }' "$tmp/checksums.txt")"
 [ -n "$expected" ] || die "$archive is not listed in checksums.txt for $tag."
 # shellcheck disable=SC2086 # sha_cmd is a command plus its flags, deliberately split.
 actual="$($sha_cmd "$tmp/$archive" | cut -d' ' -f1)"
@@ -152,6 +155,8 @@ tar -xzf "$tmp/$archive" -C "$tmp" claude-beckon ||
   die "could not extract claude-beckon from $archive."
 
 mkdir -p "$PREFIX"
+upgrade=0
+[ -e "$target" ] && upgrade=1
 # Copy to a temporary name and rename, so a binary that hooks and the daemon are
 # running is replaced atomically rather than truncated under them.
 cp "$tmp/claude-beckon" "$target.new"
@@ -168,6 +173,12 @@ case ":$PATH:" in
     echo "  export PATH=\"$PREFIX:\$PATH\""
     ;;
 esac
+
+if [ "$upgrade" -eq 1 ]; then
+  echo ""
+  echo "NOTE: a running daemon keeps the old binary until it restarts:"
+  echo "  claude-beckon daemon stop && claude-beckon daemon start"
+fi
 
 if [ "$os" = darwin ] && ! command -v terminal-notifier >/dev/null 2>&1; then
   echo ""

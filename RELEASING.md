@@ -68,13 +68,14 @@ change per release.
    ```bash
    git worktree add /tmp/beckon-v1.2.3 v1.2.3
    cd /tmp/beckon-v1.2.3
-   GITHUB_TOKEN="$(gh auth token)" HOMEBREW_TAP_TOKEN="$(gh auth token)" \
-     goreleaser release --clean --release-notes /tmp/notes.md
+   ( GITHUB_TOKEN="$(gh auth token)" && HOMEBREW_TAP_TOKEN="$GITHUB_TOKEN" &&
+     [ -n "$GITHUB_TOKEN" ] && export GITHUB_TOKEN HOMEBREW_TAP_TOKEN &&
+     goreleaser release --clean --release-notes /tmp/notes.md )
    ```
 
-   The tokens exist only in that one process's environment: never echo them, never put them in a file, a log or
-   a repository secret. Without `HOMEBREW_TAP_TOKEN` the GitHub release is published and the formula is only
-   rendered into `dist/`. A prerelease tag (`v1.3.0-rc.1`) never moves the tap.
+   The token exists only in that subshell's environment: never echo it, never put it in a file, a log or a
+   repository secret. The subshell stops if `gh auth token` gives nothing, because GoReleaser without
+   `HOMEBREW_TAP_TOKEN` publishes the GitHub release and only renders the formula into `dist/`, silently. A prerelease tag (`v1.3.0-rc.1`) never moves the tap.
 
    *Or with Actions:* start the `release` workflow for the tag (Actions → release → Run workflow). It re-runs the
    tests on the tagged tree first. For the tap it needs a `HOMEBREW_TAP_TOKEN` secret holding a fine-grained token
@@ -103,7 +104,10 @@ Record what happened in `CHANGELOG.md` and fix forward with a new patch version;
 
 ## The formula
 
-`brews:` is deprecated in GoReleaser in favour of `homebrew_casks:`, and kept on purpose: a cask does not install
+`brews:` is deprecated in GoReleaser in favour of `homebrew_casks:`, and kept on purpose (so `goreleaser check`
+exits 1 on a deprecation; do not make it a gate): a cask does not install
 on Linuxbrew, quarantines unsigned binaries and has no `service` block. Deprecated options go only in a GoReleaser
 major; revisit before v3. The formula installs prebuilt binaries, so it carries per-platform `url`/`sha256` pairs;
-the tap's other formulae may build from source, and the two styles coexist.
+the tap's other formulae may build from source, and the two styles coexist. Its `service` pins the label
+`homebrew.mxcl.claude-beckon` (Linux: `homebrew.claude-beckon`) with Homebrew's `name`: Homebrew's default became
+`sh.brew.<formula>`, which `init`, `doctor` and the daemon do not recognise (ADR-026).

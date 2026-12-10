@@ -133,9 +133,15 @@ brews:
     install: |
       bin.install "claude-beckon"
     # Mirrors the LaunchAgent `init` writes: run at load, restart after a
-    # failure (a refused second daemon exits 2 and is retried), PATH with the
-    # usual bin dirs so `claude` and `claude-as` are found.
+    # failure (a refused second daemon exits 2 and is retried), and Homebrew's
+    # standard service PATH (the daemon also looks for `claude` and `claude-as`
+    # in ~/.local/bin and Homebrew's bin by itself).
+    #
+    # `name` pins the label REQ-F-9 and Appendix D reserve: Homebrew's default
+    # became `sh.brew.<formula>` (Homebrew 963b69f634, 2026-09-02), which init,
+    # doctor and the daemon would not recognise (ADR-026 §2).
     service: |
+      name macos: "homebrew.mxcl.claude-beckon", linux: "homebrew.claude-beckon"
       run [opt_bin/"claude-beckon", "daemon", "run"]
       run_type :immediate
       keep_alive successful_exit: false

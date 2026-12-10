@@ -14,6 +14,12 @@ v1.0.0 needs a GitHub release, a Homebrew formula in `SteveVitali/homebrew-tap` 
   v1.0.0 is published by a local GoReleaser run, not by a tag-triggered workflow as in claude-readout.
 - A tag-triggered `release.yml` would start a second release the moment the tag is pushed, racing the local one,
   and its tap step would fail without a secret.
+- Homebrew changed its default service label to `sh.brew.<formula>` on 2026-09-02 (Homebrew commit 963b69f634,
+  "services: default to canonical macOS service labels"; `service.rb` keeps `homebrew.mxcl.<formula>` only as the
+  legacy name). The first CI brew rehearsal of this ticket showed it: `brew services start` ran the daemon as
+  `sh.brew.claude-beckon`, which `doctor` did not recognise ("neither com.claude-beckon.daemon nor
+  homebrew.mxcl.claude-beckon is loaded"), and `init` would have installed a second LaunchAgent beside it. REQ-F-9
+  and Appendix D reserve `homebrew.mxcl.claude-beckon` (research note 20, written against the older default).
 - The ticket asks for the clean-account check (`brew install` → `brew services start` → `doctor`) after the tag,
   and the operator's own Mac must not run it: it already runs beckon from `init`.
 
@@ -24,7 +30,10 @@ v1.0.0 needs a GitHub release, a Homebrew formula in `SteveVitali/homebrew-tap` 
    `release.ids` and `brews.ids` are `[unix]`: the Windows zips stay in `dist/` (REQ-PL-3, REQ-PL-4).
 2. **The formula** is GoReleaser's `brews:` (deprecated, kept as claude-readout keeps it: casks do not install on
    Linuxbrew and have no `service`). It depends on `terminal-notifier` with `os: mac` and its `service` mirrors
-   `init`'s LaunchAgent: `run [opt_bin/"claude-beckon", "daemon", "run"]` (the `opt` path survives upgrades),
+   `init`'s LaunchAgent and **pins its label** with Homebrew's public `name` DSL — `name macos:
+   "homebrew.mxcl.claude-beckon", linux: "homebrew.claude-beckon"` — so the label is the one REQ-F-9 reserves and
+   init, doctor and the daemon recognise, whatever Homebrew's default is (a test ties it to `daemon.BrewLabel`);
+   `run [opt_bin/"claude-beckon", "daemon", "run"]` (the `opt` path survives upgrades),
    `run_type :immediate`, `keep_alive successful_exit: false`, `PATH: std_service_path_env`, logs in
    `var/log/claude-beckon.log`. Caveats say to run `init` for the hooks and to run the daemon one way only. The tap
    token comes from `HOMEBREW_TAP_TOKEN` via `envOrDefault`; without it `skip_upload` is `true` (the formula is
@@ -73,8 +82,11 @@ v1.0.0 needs a GitHub release, a Homebrew formula in `SteveVitali/homebrew-tap` 
   digests from the artefacts it uploads.
 - **`homebrew_casks:`:** macOS only, quarantines unsigned binaries, no `service` block.
 - **`CLAUDE_BECKON_INSTALL_*` for the installer:** collides with the product's reserved prefix.
+- **Teaching init, doctor and the daemon the `sh.brew.claude-beckon` label:** a change to Appendix D's reserved
+  strings (spec-first rule, manifest invariant 10) and to code outside a release ticket; pinning the label in the
+  formula keeps the spec's contract with one line, on every Homebrew version that has `name` (public API).
 
 ## Revisit trigger
-The operator sets a tap-scoped `HOMEBREW_TAP_TOKEN` secret and wants tag-driven releases; GoReleaser removes
+Homebrew drops the explicit `name` DSL or the legacy labels; the operator sets a tap-scoped `HOMEBREW_TAP_TOKEN` secret and wants tag-driven releases; GoReleaser removes
 `brews:` (v3); Homebrew changes its service names; a Windows package is to be published; or the spec's REQ-CL-10
 list is reconciled.

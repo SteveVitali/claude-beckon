@@ -41,7 +41,8 @@ sha256() {
 }
 
 work="$(mktemp -d)"
-trap 'rm -rf "$work"' EXIT INT TERM
+trap 'rm -rf "$work"' EXIT
+trap 'exit 130' INT TERM
 
 # --- 1. build ----------------------------------------------------------------
 
@@ -140,6 +141,7 @@ formula="$dist/homebrew/Formula/claude-beckon.rb"
 if [ -f "$formula" ]; then
   contains "$formula" 'depends_on "terminal-notifier" if OS.mac?' "terminal-notifier dependency, macOS only"
   contains "$formula" 'service do' "service block"
+  contains "$formula" 'name macos: "homebrew.mxcl.claude-beckon", linux: "homebrew.claude-beckon"' "the service label REQ-F-9 reserves, pinned"
   contains "$formula" 'run [opt_bin/"claude-beckon", "daemon", "run"]' "the service runs daemon run from opt_bin"
   contains "$formula" 'keep_alive successful_exit: false' "restarted after a failure, as init's agent is"
   contains "$formula" 'bin.install "claude-beckon"' "installs the binary"
@@ -202,7 +204,7 @@ else
   unlisted="$work/unlisted/v$version"
   mkdir -p "$unlisted"
   cp "$dist/$archive" "$unlisted/"
-  grep -v " $archive\$" "$sums" >"$unlisted/checksums.txt" || true
+  awk -v a="$archive" '$2 != a' "$sums" >"$unlisted/checksums.txt"
   if run_install "$work/bin3" "file://$work/unlisted" >"$work/out" 2>&1; then
     bad "install.sh accepted an archive checksums.txt does not list"
   elif grep -q 'is not listed in checksums.txt' "$work/out" && [ ! -e "$work/bin3/claude-beckon" ]; then

@@ -115,13 +115,17 @@ func TestReleasePublishesDarwinLinuxAndBuildsWindows(t *testing.T) {
 func TestLdflagsStampVersionGoVariables(t *testing.T) {
 	cfg := repoFile(t, ".goreleaser.yaml")
 	src := repoFile(t, "cmd/claude-beckon/version.go")
-	targets := regexp.MustCompile(`-X main\.(\w+)=`).FindAllStringSubmatch(cfg, -1)
-	if len(targets) != 6 {
-		t.Fatalf("want version, commit and date stamped in both builds, found %d -X flags", len(targets))
-	}
-	for _, m := range targets {
-		if !regexp.MustCompile(`(?m)^\s*` + m[1] + `\s*=`).MatchString(src) {
-			t.Errorf("-X main.%s names no variable in version.go: the release would report dev", m[1])
+	for _, b := range items(yamlBlock(t, cfg, "builds"), "  ") {
+		var stamped []string
+		for _, m := range regexp.MustCompile(`-X main\.(\w+)=`).FindAllStringSubmatch(b, -1) {
+			stamped = append(stamped, m[1])
+			if !regexp.MustCompile(`(?m)^\s*` + m[1] + `\s*=`).MatchString(src) {
+				t.Errorf("-X main.%s names no variable in version.go: the release would report dev", m[1])
+			}
+		}
+		slices.Sort(stamped)
+		if !slices.Equal(stamped, []string{"commit", "date", "version"}) {
+			t.Errorf("build %s stamps %v, want version, commit and date", field(t, b, "id"), stamped)
 		}
 	}
 	if version != "dev" {
@@ -145,6 +149,11 @@ func TestFormulaDependencyAndService(t *testing.T) {
 		if !strings.Contains(brew, want) {
 			t.Errorf("brews lacks %q", want)
 		}
+	}
+	// Homebrew's default label is sh.brew.<formula> now; the formula pins the
+	// one init, doctor and the daemon recognise (REQ-F-9, Appendix D).
+	if want := `name macos: "` + daemon.BrewLabel + `"`; !strings.Contains(brew, want) {
+		t.Errorf("brews: the service does not pin its label: want %s", want)
 	}
 	plist := string(daemon.Service{Exe: "/x"}.Plist())
 	if !strings.Contains(plist, "<key>SuccessfulExit</key>\n\t\t<false/>") {
@@ -184,16 +193,33 @@ func TestWorkflowsRehearseAndNeverReleaseOnATag(t *testing.T) {
 	}
 	for _, e := range entries {
 		src := repoFile(t, ".github/workflows/"+e.Name())
+		if regexp.MustCompile(`(?m)^on:[ \t]*\S`).MatchString(src) {
+			t.Errorf("%s: write `on:` as a block, so its triggers can be checked", e.Name())
+			continue
+		}
 		on := yamlBlock(t, src, "on")
-		if regexp.MustCompile(`(?m)^\s+tags(-ignore)?:`).MatchString(on) || regexp.MustCompile(`(?m)^\s+release:`).MatchString(on) {
+		keys := map[string]string{}
+		for _, m := range regexp.MustCompile(`(?m)^  ([a-z_]+):(.*)$`).FindAllStringSubmatch(on, -1) {
+			keys[m[1]] = m[2]
+		}
+		// A tag push fires `push` without a branches filter, `create` and `release`.
+		_, create := keys["create"]
+		_, release := keys["release"]
+		if create || release || regexp.MustCompile(`(?m)^\s+tags(-ignore)?:`).MatchString(on) {
 			t.Errorf("%s is triggered by a tag or a release", e.Name())
 		}
-		// A workflow that publishes (goreleaser without --snapshot) is started by hand only.
-		if regexp.MustCompile(`args: release(\s|$)`).MatchString(src) {
-			keys := regexp.MustCompile(`(?m)^  ([a-z_]+):`).FindAllStringSubmatch(on, -1)
-			if len(keys) != 1 || keys[0][1] != "workflow_dispatch" {
-				t.Errorf("%s publishes a release and is not workflow_dispatch only: %v", e.Name(), keys)
+		if _, ok := keys["push"]; ok && !regexp.MustCompile(`(?m)^    branches:`).MatchString(on) {
+			t.Errorf("%s runs on every push, tags included: give `push` a branches filter", e.Name())
+		}
+		// A workflow that publishes (goreleaser release without --snapshot) is started by hand only.
+		publishes := regexp.MustCompile(`args: release(\s|$)`).MatchString(src)
+		for _, line := range strings.Split(src, "\n") {
+			if strings.Contains(line, "goreleaser release") && !strings.Contains(line, "--snapshot") {
+				publishes = true
 			}
+		}
+		if _, manual := keys["workflow_dispatch"]; publishes && (!manual || len(keys) != 1) {
+			t.Errorf("%s publishes a release and is not workflow_dispatch only: %v", e.Name(), keys)
 		}
 	}
 	ci := repoFile(t, ".github/workflows/ci.yml")

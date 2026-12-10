@@ -160,16 +160,28 @@ jobs:
             dist/metadata.json
             dist/homebrew/
 
-  # The spec §16 M7 exit criterion, rehearsed on clean runners before a tag exists: the snapshot's formula
-  # from a local tap, `brew install` → `brew services start` → `doctor` (scripts/brew-smoke.sh). On Linux
-  # `init` runs first: README's one-daemon warning (D-T12-2). The published formula gets the same check from
-  # .github/workflows/smoke.yml after a release.
+  # The spec §16 M7 exit criterion, rehearsed on clean runners before a tag exists (ADR-026): the snapshot's
+  # formula from a local tap, `brew install` → `brew services start` → `doctor` (scripts/brew-smoke.sh); the
+  # daemon must run exactly once, under the expected service, and doctor must not FAIL. macOS then runs `init`,
+  # which must defer to Homebrew's service (REQ-F-9). Linux runs it twice: Homebrew's service alone, and `init`
+  # first (README's one-daemon warning, D-T12-2). A Linux runner has no desktop notification server, so doctor's
+  # `notifier` FAIL is the one allowed there. The published formula gets the same check from smoke.yml.
   brew-rehearsal:
     needs: release-rehearsal
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-latest, ubuntu-latest]
+        include:
+          - os: macos-latest
+            name: macOS
+            args: --init-after --doctor-must-pass
+          - os: ubuntu-latest
+            name: Linux, brew services
+            args: --doctor-must-pass --allow-fail notifier
+          - os: ubuntu-latest
+            name: Linux, init first
+            args: --init-first --doctor-must-pass --allow-fail notifier
+    name: brew-rehearsal (${{ matrix.name }})
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -177,24 +189,22 @@ jobs:
         with:
           name: snapshot-dist
           path: dist
-      - name: brew install → brew services start → doctor (macOS)
-        if: runner.os == 'macOS'
-        env:
-          SMOKE_OUT: ${{ runner.temp }}/smoke-out
-        run: scripts/brew-smoke.sh --local dist
-      - name: init → brew install → brew services start → doctor (Linux)
+      - name: A systemd user manager (Linux)
         if: runner.os == 'Linux'
-        env:
-          SMOKE_OUT: ${{ runner.temp }}/smoke-out
         run: |
           sudo loginctl enable-linger "$(id -un)"
-          export XDG_RUNTIME_DIR="/run/user/$(id -u)"
-          for _ in 1 2 3 4 5 6 7 8 9 10; do [ -S "$XDG_RUNTIME_DIR/bus" ] && break; sleep 1; done
-          eval "$(/home/linuxbrew/.linuxbrew/bin/brew shellenv)"
-          scripts/brew-smoke.sh --local dist --init-first
+          echo "XDG_RUNTIME_DIR=/run/user/$(id -u)" >> "$GITHUB_ENV"
+          for _ in 1 2 3 4 5 6 7 8 9 10; do [ -S "/run/user/$(id -u)/bus" ] && break; sleep 1; done
+          echo "/home/linuxbrew/.linuxbrew/bin" >> "$GITHUB_PATH"
+      - name: brew install → brew services start → doctor
+        env:
+          SMOKE_OUT: ${{ runner.temp }}/smoke-out
+          ARGS: ${{ matrix.args }}
+        # ARGS is a fixed matrix value; split on purpose.
+        run: scripts/brew-smoke.sh --local dist $ARGS
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: brew-rehearsal-${{ matrix.os }}
+          name: brew-rehearsal-${{ strategy.job-index }}
           retention-days: 7
           path: ${{ runner.temp }}/smoke-out/
