@@ -57,3 +57,5 @@ REQ-AR-2, REQ-AR-5, REQ-AR-7, REQ-AR-9, REQ-AR-11, REQ-C-1, REQ-C-2, REQ-CF-3, R
 ## Notes
 - Owns the timer/clock abstraction and the policy engine structure that T9 extends.
 - Owns the command-file schema (REQ-AR-11), the notifier interface, and the banner key + click-command schema (`focus --banner <banner key>`, REQ-C-2/REQ-C-11/REQ-AR-12) that T7 emits and T8 parses.
+
+> Amended 2026-12-10: A-4, spec v1.1 (manifest § Spec amendments applied; operator approval, LEDGER GATE DECISIONS 2026-12-10T21:17:22Z): REQ-F-9 now says the formula pins `homebrew.mxcl.claude-beckon` (macOS) and `homebrew.claude-beckon` (Linux, `homebrew.claude-beckon.service`) with the service `name` DSL, and on Linux init and doctor recognise any `*.claude-beckon.service` unit holding the daemon lock or that ran the last daemon (ADR-026, ADR-027). Step 4's "detection of `homebrew.mxcl.claude-beckon`" reads against that text.

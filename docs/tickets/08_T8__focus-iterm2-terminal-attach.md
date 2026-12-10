@@ -51,3 +51,5 @@ REQ-AR-12, REQ-B-3, REQ-CL-4, REQ-D-1, REQ-D-2, REQ-D-4, REQ-D-5, REQ-D-9, REQ-D
 
 ## Notes
 - After this ticket the chain stops at GATE-G1 (MVP dogfood).
+
+> Amended 2026-12-10: A-6, spec v1.1 (manifest § Spec amendments applied; operator approval, LEDGER GATE DECISIONS 2026-12-10T21:17:22Z): REQ-D-4's attach now opens "in a new tab (iTerm2) or window (Terminal.app, which cannot script a new tab without Accessibility)" (ADR-018). Item 5's "new tab" reads as that.

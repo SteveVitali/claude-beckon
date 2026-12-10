@@ -45,3 +45,5 @@ REQ-UI-4, REQ-UI-6
 
 ## Notes
 - A TUI library is a new dependency, so an ADR is required (T1 dependency policy).
+
+> Amended 2026-12-10: A-2, spec v1.1 (manifest § Spec amendments applied; operator approval, LEDGER GATE DECISIONS 2026-12-10T21:17:22Z): REQ-UI-6's menubar items now run `claude-beckon focus --banner <banner key>`, not `focus --key`, and the §3.1 diagram matches; the CLI keeps `--key` (REQ-CL-4) (ADR-023 §6).

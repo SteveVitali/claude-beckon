@@ -48,3 +48,5 @@ REQ-D-3, REQ-D-13, REQ-D-14, REQ-D-15, REQ-D-16, REQ-TS-7
 
 ## Notes
 - tmux and Ghostty may need installing on the operator's machine for live rows (operator consent first).
+
+> Amended 2026-12-10: A-1, spec v1.1 (manifest § Spec amendments applied; operator approval, LEDGER GATE DECISIONS 2026-12-10T21:17:22Z): REQ-D-3 now gates Ghostty at ≥ 1.4 (terminals expose their tty from 1.4.0), not 1.3; §15.2 reads "Ghostty 1.4 focus" (ADR-022 §3). Item 1's "≥ 1.3" reads as ≥ 1.4.
