@@ -37,11 +37,14 @@ type registryRecord struct {
 
 // procStartLayout is the registry's procStart: ps's lstart, rendered in UTC
 // ("Wed Dec  9 16:00:07 2026"; checked 2026-12-09 against `TZ=UTC ps -o
-// lstart=` and startedAt on 21 live records of 2.1.332–2.1.340).
+// lstart=` on 21 live records of 2.1.332–2.1.340, and 2026-12-10 on 22,
+// two of them bg-spares claimed 5.6 h and 9.7 h after they started).
 const procStartLayout = "Mon Jan _2 15:04:05 2006"
 
-// procStartSlack is how far procStart may sit from startedAt (the session's
-// own start, a little after the process's).
+// procStartSlack is how far after startedAt (the session's own start) the
+// process's start may read and still be possible: clock and rounding noise.
+// There is no bound before startedAt: a pre-started process (a bg-spare) is
+// claimed hours after it starts.
 const procStartSlack = time.Hour
 
 var statuses = map[string]agent.SessionStatus{
@@ -184,22 +187,30 @@ func waitBlock(reason *string, unknown *bool) agent.BlockKind {
 	return agent.BlockDialog
 }
 
-// procStart reads the process start time (REQ-AR-13). It is UTC; should a
-// version render it in local time instead, startedAt tells the two apart.
-// Unreadable is zero: the engine then matches the record by pid.
+// procStart reads the process start time (REQ-AR-13). It is the UTC
+// reading. A process cannot start after its own session, so only a UTC
+// reading later than startedAt + procStartSlack is re-read in local time (a
+// rendering no version has shown), and the local reading is kept only if it
+// is possible itself. Nearness to startedAt never chooses a reading: a
+// bg-spare's start is hours before it (ADR-019). Unreadable or impossible is
+// zero: the engine then matches the record by pid, and its liveness check
+// refuses a start the live process contradicts.
 func procStart(v string, startedAt int64) time.Time {
 	v = strings.TrimSpace(v)
 	utc, err := time.ParseInLocation(procStartLayout, v, time.UTC)
 	if err != nil {
 		return time.Time{}
 	}
-	if startedAt > 0 {
-		started := time.UnixMilli(startedAt)
-		if d := started.Sub(utc).Abs(); d > procStartSlack {
-			if local, err := time.ParseInLocation(procStartLayout, v, time.Local); err == nil && started.Sub(local).Abs() <= procStartSlack {
-				return local.UTC()
-			}
-		}
+	if startedAt <= 0 {
+		return utc
 	}
-	return utc
+	latest := time.UnixMilli(startedAt).Add(procStartSlack)
+	if !utc.After(latest) {
+		return utc
+	}
+	local, err := time.ParseInLocation(procStartLayout, v, time.Local)
+	if err != nil || local.After(latest) {
+		return time.Time{}
+	}
+	return local.UTC()
 }

@@ -40,6 +40,7 @@ a human can drive it by hand from this table alone.
 | 6 | `06_T6__daemon-and-policy-core.md` | M3 | ticket | Daemon, command channel, service install and the policy core | — |
 | 7 | `07_T7__terminal-notifier-and-doctor.md` | M3 | ticket | terminal-notifier delivery, notifier bootstrap, `notify --test` and `doctor` | — |
 | 8 | `08_T8__focus-iterm2-terminal-attach.md` | M3 | ticket | `focus`: iTerm2, Terminal.app, background attach, and the AppleScript runner | — |
+| 8a | `08a_T8a__procstart-liveness-fix.md` | M3 | ticket | Inserted (GATE-G1 finding): procStart reading + liveness-guarded start adoption; no false "Exited unexpectedly" for a live session | — |
 | 9 | `09_GATE-G1__mvp-dogfood.md` | M3 | gate | MVP dogfood gate (REQ-PR-8) | STOP |
 | 10 | `10_T9__policy-presence-degraded.md` | M4 | ticket | Full notification policy, presence and seen, degraded mode, sleep/wake | — |
 | 11 | `11_T10__terminal-adapters-breadth.md` | M4 | ticket | Ghostty, tmux, WezTerm, kitty and editor focus adapters; the capability matrix | — |
@@ -295,3 +296,4 @@ Every active id maps to exactly one ticket; reserved ids (REQ-A-7, REQ-F-7, REQ-
 ## Plan extensions
 (none yet)
 - 2026-12-09 — worker effort for every ticket changed xhigh → **high** by the operator at SETUP ("…should use Claude Opus 5.5 1M high not xhigh effort", LEDGER GATE DECISIONS 2026-12-09T07:58:28Z); sizing unchanged (same window).
+- 2026-12-10 — **inserted T8a** (`08a_T8a__procstart-liveness-fix.md`, Round 1, after T8 and before GATE-G1) by a scoped `decompose-spec mode=extend` (Phase 3 contract + Phase 4 fresh-context review). Why: GATE-G1's live dogfood found false "Exited unexpectedly" banners for a live pre-started background session (LEDGER OPEN FINDINGS 2026-12-10 "product bug"; evidence `docs/build/reports/GATE-G1-live-evidence.md` §9(b)). The operator's pre-authorization (LEDGER GATE DECISIONS 2026-12-10T07:03:35Z) makes GATE-G1's PASS wait on T8a landing CI-green, the reinstall and the re-checks. Size budget 400 changed Go lines; corrective stamps of REQ-AR-13, REQ-A-16, REQ-ST-6 (T4) and REQ-PO-6 (T6), index owners unchanged; branch `stevenvitali/claude-beckon-t8a-procstart`, PR base `main`.

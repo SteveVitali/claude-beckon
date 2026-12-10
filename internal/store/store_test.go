@@ -1,6 +1,7 @@
 package store
 
 import (
+	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
@@ -191,5 +192,32 @@ func TestDaemonUp(t *testing.T) {
 		if got := DaemonUp(dir, now); got != c.up {
 			t.Errorf("heartbeat %v old: up %v, want %v", c.age, got, c.up)
 		}
+	}
+}
+
+// ADR-019: registry_start_mismatch is additive to schema 1, both ways: it is
+// always written, a reader built before it ignores it, and a state.json
+// written before it reads with this code.
+func TestHealthCompatibility(t *testing.T) {
+	var old struct { // state.Health as schema 1 shipped it (T4-T8)
+		Sources struct {
+			RegistryUnavailable int `json:"registry_unavailable"`
+			RegistrySkipped     int `json:"registry_skipped"`
+			RegistryUnknown     int `json:"registry_unknown"`
+			AgentsFailed        int `json:"agents_failed"`
+			SpoolBad            int `json:"spool_bad"`
+			SpoolIgnored        int `json:"spool_ignored"`
+			EventsApplied       int `json:"events_applied"`
+		} `json:"sources"`
+	}
+	b, _ := json.Marshal(Snapshot{Sources: state.Health{RegistryUnknown: 2, EventsApplied: 5}})
+	if err := json.Unmarshal(b, &old); err != nil || old.Sources.EventsApplied != 5 || old.Sources.RegistryUnknown != 2 || !strings.Contains(string(b), `"registry_start_mismatch":0`) {
+		t.Errorf("new → schema-1 reader: %s %v", b, err)
+	}
+	p := filepath.Join(t.TempDir(), FileName)
+	os.WriteFile(p, []byte(`{"schema":1,"sources":{"registry_unavailable":0,"registry_skipped":0,"registry_unknown":0,"agents_failed":0,
+"spool_bad":0,"spool_ignored":0,"events_applied":2756},"sessions":[{"key":"/h/.claude:6659:1796866570","pid":6659,"state":"error"}]}`), 0o600)
+	if s, err := Read(p); err != nil || s.Sources.EventsApplied != 2756 || s.Sources.RegistryStartMismatch != 0 || len(s.Sessions) != 1 {
+		t.Errorf("schema-1 state.json: %+v %v", s, err)
 	}
 }

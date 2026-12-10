@@ -2,6 +2,7 @@ package claudecode
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"testing"
@@ -133,7 +134,9 @@ func TestPollSessionsMtimeCache(t *testing.T) {
 }
 
 // procStart is UTC (a live check found every record 5 h off when it was read
-// as local time); startedAt disambiguates a local rendering.
+// as local time). A process can start hours before its session (a bg-spare
+// is claimed later), so only an impossible reading, after startedAt, is
+// re-read as local (ADR-019).
 func TestProcStart(t *testing.T) {
 	started := time.Date(2026, 12, 9, 16, 0, 7, 944e6, time.UTC).UnixMilli()
 	if got := procStart("Wed Dec  9 16:00:07 2026", started); !got.Equal(time.Date(2026, 12, 9, 16, 0, 7, 0, time.UTC)) {
@@ -146,10 +149,74 @@ func TestProcStart(t *testing.T) {
 	old := time.Local
 	time.Local = loc
 	defer func() { time.Local = old }()
-	if got := procStart("Wed Dec  9 11:00:07 2026", started); !got.Equal(time.Date(2026, 12, 9, 16, 0, 7, 0, time.UTC)) {
-		t.Errorf("local rendering: %v", got)
+	// Converted pin (BM-TEST-01, T8a): this reading, 5 h before startedAt in
+	// UTC-5, was taken for a local rendering of 16:00:07Z. A process that
+	// started 5 h before its session renders the same text, and that is what
+	// it is: the UTC reading (GATE-G1 evidence 9(b), ADR-019).
+	if got := procStart("Wed Dec  9 11:00:07 2026", started); !got.Equal(time.Date(2026, 12, 9, 11, 0, 7, 0, time.UTC)) {
+		t.Errorf("pre-started process: %v", got)
 	}
 	if !procStart("yesterday", started).IsZero() {
 		t.Error("garbage parsed")
+	}
+}
+
+// TestProcStartReadings is the GATE-G1 live case (evidence 9(b)) and the rule
+// around it (ADR-019): the UTC reading, whatever the zone and however long
+// before startedAt the process started; local only when the UTC reading is
+// impossible (after startedAt + slack) and the local one is not; else zero.
+func TestProcStartReadings(t *testing.T) {
+	ny, err := time.LoadLocation("America/New_York")
+	if err != nil {
+		t.Fatal(err)
+	}
+	zone := func(m int) *time.Location { return time.FixedZone("", m*60) }
+	west5, east9 := zone(-300), zone(540)
+	render := func(at time.Time, loc *time.Location) string { return at.In(loc).Format(procStartLayout) }
+	liveStart := time.Date(2026, 12, 9, 20, 36, 10, 0, time.UTC)     // pid 6659, a bg-spare
+	liveClaim := time.Date(2026, 12, 10, 2, 12, 12, 500e6, time.UTC) // its startedAt, 5.6 h later
+	type row struct {
+		name      string
+		loc       *time.Location
+		text      string
+		startedAt time.Time
+		want      time.Time
+	}
+	var rows []row
+	for _, m := range []int{-720, -480, -300, 0, 330, 540, 840} { // UTC-12, -8, -5, 0, +5:30, +9, +14
+		rows = append(rows, row{fmt.Sprintf("live case UTC%+dmin", m), zone(m), "Wed Dec  9 20:36:10 2026", liveClaim, liveStart})
+	}
+	for _, gap := range []time.Duration{0, 59 * time.Minute, 61 * time.Minute, 4 * time.Hour, 6 * time.Hour, 9*time.Hour + 40*time.Minute} {
+		start := liveClaim.Add(-gap).Truncate(time.Second)
+		rows = append(rows, row{"gap " + gap.String(), west5, render(start, time.UTC), liveClaim, start})
+	}
+	east := time.Date(2026, 12, 9, 16, 0, 7, 0, time.UTC)
+	rows = append(rows,
+		// A local rendering east of UTC reads after its session in UTC.
+		row{"local rendering UTC+9", east9, render(east, east9), east.Add(944 * time.Millisecond), east},
+		row{"both impossible UTC-5", west5, render(liveClaim.Add(3*time.Hour), time.UTC), liveClaim, time.Time{}},
+		row{"both impossible UTC+9", east9, render(liveClaim.Add(12*time.Hour), time.UTC), liveClaim, time.Time{}},
+		row{"no startedAt", west5, "Wed Dec  9 20:36:10 2026", time.Time{}, liveStart},
+		row{"garbage", west5, "yesterday", liveClaim, time.Time{}},
+		// US DST ends 2026-11-01 06:00Z: started 01:30 EDT, claimed 05:00
+		// EST. The old 1 h window took the local reading (10:30Z).
+		row{"New York across DST", ny, "Sun Nov  1 05:30:00 2026", time.Date(2026, 11, 1, 10, 0, 0, 0, time.UTC),
+			time.Date(2026, 11, 1, 5, 30, 0, 0, time.UTC)},
+		// West of UTC a local reading is later than the UTC one, so the
+		// fallback finds no possible reading: zero, matched by pid.
+		row{"New York local fallback, after the DST change", ny, "Sun Nov  1 12:00:00 2026", time.Date(2026, 11, 1, 5, 30, 0, 0, time.UTC), time.Time{}},
+	)
+	old := time.Local
+	defer func() { time.Local = old }()
+	for _, r := range rows {
+		time.Local = r.loc
+		var ms int64
+		if !r.startedAt.IsZero() {
+			ms = r.startedAt.UnixMilli()
+		}
+		got := procStart(r.text, ms)
+		if !got.Equal(r.want) || !got.IsZero() && got.Location() != time.UTC {
+			t.Errorf("%s: procStart(%q, %s) = %v, want %v", r.name, r.text, r.startedAt.Format(time.RFC3339), got, r.want)
+		}
 	}
 }

@@ -40,6 +40,9 @@ type Engine struct {
 	// parked holds the background sessions agent view still lists without a
 	// process, by config dir then session id (REQ-ST-5).
 	parked map[string]map[string]bool
+	// mismatched holds the (dir, pid, start) keys already counted in
+	// Health.RegistryStartMismatch this run; it is never persisted.
+	mismatched map[string]bool
 	// Health is the degradation count, written to state.json.
 	Health Health
 }
@@ -52,7 +55,7 @@ func New(opt Options) *Engine {
 	if opt.ExitedTTL <= 0 {
 		opt.ExitedTTL = DefaultExitedTTL
 	}
-	return &Engine{opt: opt, sessions: map[string]*Session{}, parked: map[string]map[string]bool{}}
+	return &Engine{opt: opt, sessions: map[string]*Session{}, parked: map[string]map[string]bool{}, mismatched: map[string]bool{}}
 }
 
 // Restore returns an engine holding sessions as a snapshot recorded them, so a
@@ -126,10 +129,28 @@ func (e *Engine) alive(pid int, start time.Time) bool {
 	return e.opt.Alive == nil || e.opt.Alive(pid, start)
 }
 
+// contradicts reports whether start is disproved by the live process of pid:
+// it runs, but did not start then (REQ-AR-13). A dead pid contradicts
+// nothing, so a replayed event of a process gone since still joins its
+// session (REQ-AR-7).
+func (e *Engine) contradicts(pid int, start time.Time) bool {
+	return !start.IsZero() && e.alive(pid, time.Time{}) && !e.alive(pid, start)
+}
+
+// mismatch counts a contradicted start once per (dir, pid, start) per run,
+// not once per poll of the same record (REQ-ST-6, ADR-019).
+func (e *Engine) mismatch(dir string, pid int, start time.Time) {
+	if k := Key(dir, pid, start); !e.mismatched[k] {
+		e.mismatched[k] = true
+		e.Health.RegistryStartMismatch++
+	}
+}
+
 // lookup finds the session for (dir, pid, start). With start unknown it
 // matches the live session of that pid, else an ended one (whose late
 // readings are then ignored rather than taken for a new process); a session
-// created with an unknown start adopts the start once one is known.
+// created with an unknown start adopts the start once one is known, unless
+// the live process contradicts it (counted, ADR-019).
 func (e *Engine) lookup(dir string, pid int, start time.Time) *Session {
 	if !start.IsZero() {
 		if s := e.sessions[Key(dir, pid, start)]; s != nil {
@@ -151,6 +172,10 @@ func (e *Engine) lookup(dir string, pid int, start time.Time) *Session {
 			return s
 		}
 		if s.Start == nil {
+			if e.contradicts(pid, start) {
+				e.mismatch(dir, pid, start)
+				continue
+			}
 			delete(e.sessions, s.Key)
 			st := start.UTC()
 			s.Start, s.Key, s.Banner = &st, Key(dir, pid, start), BannerKey(Key(dir, pid, start))
@@ -525,6 +550,9 @@ func truncateRunes(s string, n int) string {
 // Observe folds one registry reading polled at time at (§2.4 registry rows,
 // REQ-ST-5, REQ-ST-8, REQ-ST-10). A reading for a process that is gone never
 // creates a session (the registry keeps a killed process's file, note 08 F6).
+// A reading whose start the live pid contradicts is counted and dropped,
+// unless it names the pid's session by its session id: then its status
+// applies and its start is not adopted (ADR-019).
 func (e *Engine) Observe(o agent.Observation, at time.Time) []Change {
 	if o.Source == agent.FromAgents {
 		return e.Reconcile(o.Session.ConfigDir, []agent.Observation{o}, at, false)
@@ -533,7 +561,16 @@ func (e *Engine) Observe(o agent.Observation, at time.Time) []Change {
 	if o.Unknown {
 		e.Health.RegistryUnknown++
 	}
-	s := e.lookup(o.Session.ConfigDir, o.Session.PID, o.Session.Start)
+	var s *Session
+	if dir, pid, start := o.Session.ConfigDir, o.Session.PID, o.Session.Start; !start.IsZero() &&
+		e.sessions[Key(dir, pid, start)] == nil && e.contradicts(pid, start) {
+		e.mismatch(dir, pid, start)
+		if s = e.lookup(dir, pid, time.Time{}); s == nil || o.Session.SessionID == "" || s.SessionID != o.Session.SessionID {
+			return nil
+		}
+	} else {
+		s = e.lookup(dir, pid, start)
+	}
 	if s == nil {
 		if !e.alive(o.Session.PID, o.Session.Start) {
 			return nil

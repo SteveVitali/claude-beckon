@@ -24,3 +24,4 @@ One row per ADR, numeric order. Regenerate with `build-memory adr-index`
 | [ADR-016](ADR-016-terminal-notifier-adapter-fallback-and-shims.md) | The terminal-notifier adapter — literal values, the osascript fallback, registration and the shim harness | T7 | Accepted |
 | [ADR-017](ADR-017-notify-test-key-and-doctor-report-shape.md) | `notify --test`'s banner key and direct post; the `doctor` report shape | T7 | Accepted |
 | [ADR-018](ADR-018-focus-adapters-osa-runner-and-background-attach.md) | Focus adapters, the AppleScript runner and injection-safety helper, and background attach | T8 | Accepted |
+| [ADR-019](ADR-019-procstart-reading-and-start-adoption-guard.md) | The procStart reading, start adoption guarded by liveness, and the start-mismatch count | T8a | Accepted |
