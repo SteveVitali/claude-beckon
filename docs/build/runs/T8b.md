@@ -96,7 +96,7 @@ The operator's decision "Forward scrub + guard" authorises both. Nothing else ou
 
 ## Progress
 - 2026-12-10T08:53:40Z branch created from 46da499; orient reads done.
-- 2026-12-10T09:00:14Z write 1 done: the private denylist (0600, dir 0700) and the placeholder mapping (0600).
+- 2026-12-10T09:00Z (after the 09:00:14Z clock read) write 1 done: the private denylist (0600, dir 0700) and the placeholder mapping (0600).
   Entry count and exclusions are recorded under "Denylist" below (never contents).
 - 2026-12-10T09:05:00Z guard written: `tools/privacy-check.sh` (modes `--tree`, `--staged`, `--text`, `--self-test`,
   `--install-hook`), CI `privacy` job (gitleaks v8.30.1 release tarball, sha256
@@ -112,3 +112,89 @@ The operator's decision "Forward scrub + guard" authorises both. Nothing else ou
     and `docs/build/reports/GATE-G1-live-evidence.md:37` (1479da2). Allowlisted in `.gitleaks.toml` by rule AND
     path AND the banner-key shape; a negative check (same key at another path, a random key at the same dir) is
     still flagged. After the allowlist: 0 leaks over all refs and over HEAD's history.
+- 2026-12-10T09:05:16Z commit 1 `1f4eba6` (guard, CI, rules, this ledger): `privacy-check.sh --staged` exit 0;
+  `check-build-memory.sh . --staged` 0 violations.
+- ≤ 2026-12-10T09:05:36Z write 2 done: `tools/privacy-check.sh --install-hook` → pre-commit, commit-msg and
+  `beckon-privacy-check.sh` (byte-identical to `tools/privacy-check.sh` at 1f4eba6) in
+  `/Users/stevenvitali/claude-beckon/.git/hooks`; `core.hooksPath` unset.
+- ≤ 2026-12-10T09:08:58Z class test (throwaway clone at 1f4eba6, one row staged alone per run): 15/15 rows exit 0, 0
+  violations → **no P rows**; positive control (one-character edit to a line of closed `T6.md`) → `append-only ·
+  docs/build/runs/T6.md · 20 · append-only`. Deliverable 5 (P commit) skipped.
+- 2026-12-10T09:08:58Z redactions applied (15 substitutions, 7 dated notes); `go test -race ./...` green;
+  `--staged` 0 and `check-build-memory.sh . --staged` 0 violations; commit 2 `c665ada` (redactions only; the
+  installed hooks ran and passed).
+- 2026-12-10T09:10:44Z inventory written (`docs/build/reports/T8b-redaction-inventory.md`); `--text` on it exit 0.
+- ≤ 2026-12-10T09:12:21Z fresh-context review dispatched (spec + diff + ledger only).
+
+## Denylist
+Seeded just after 2026-12-10T09:00:14Z from the inventory: **33 entries** (8 for the title family: the full title and 2–3-word
+distinctive fragments, including the hyphenated form; 1 auto-generated title; 1 activity string; 14 private
+repository names from pass (i); 9 unpublished project names from the home-dir listing). Not entered: 1
+auto-generated title that equals a public Claude Code command name, 1 generic app name, and the other pass-(i)
+names under the contract's rules. Every entry
+matches zero public text at HEAD (`--tree` exit 0) and in the PR-text export (`--text` exit 0).
+
+## Evidence log
+- **E-guard (AC4 ii, live, this worktree, hooks installed):**
+  - `awk '<print denylist entry #1 with its first space turned into a newline>' $DL > guard-demo.md; git add
+    guard-demo.md; git commit -m "guard demo (pre-commit)"` → **exit 1**, refused by the pre-commit hook; output
+    6 lines `guard-demo.md:<1|3>: denylist entry #<k>` (entries #1, #2, #7 at the paragraph start 1; #3, #4, #5 on
+    line 3) + the one-line hint; no text. HEAD unchanged (1f4eba6). File unstaged and removed.
+  - `git commit --allow-empty -F <msg file holding "demo " + entry #1>` → **exit 1**, refused by the commit-msg
+    hook; output `…/worktrees/claude-beckon-build/COMMIT_EDITMSG:1: denylist entry #<1,2,3,4,5,7>`; no text. HEAD
+    unchanged.
+  - After removal and the redaction commit: `tools/privacy-check.sh --tree` → **exit 0**.
+- **E-missing (AC4 iii):** `BECKON_PRIVACY_DENYLIST=/nonexistent/denylist` → `--tree` **exit 2**, `--staged` **exit 2**
+  ("denylist missing or unreadable …").
+- **E-main (AC4 iv):** cwd `/Users/stevenvitali/claude-beckon` (branch `main`, no `tools/`), index empty:
+  `.git/hooks/pre-commit` → **exit 0**; `bash .git/hooks/beckon-privacy-check.sh --staged` → **exit 0**. Same in the
+  pr-chain-merge worktree `/Users/stevenvitali/.pr-chain-merge/wt-cb` (read-only `--staged`, empty index) → exit 0.
+- **E-base (AC2):** `git archive 46da499 | tar -x -C <scratch>`; `--text <scratch>` → **exit 1**; 43 hit lines on 14
+  distinct lines in 8 files = the 8 files of inventory rows 1–15; each line maps to a row; every known hit of the
+  contract's Load list reported.
+- **E-head (AC2):** `--tree` → **exit 0**; `git show HEAD:<file> | sed -n <line>p` holds the row's placeholder for all
+  15 rows.
+- **E-prtext (AC2, pass h):** PRs #1–#10 exported (titles, bodies, issue comments, reviews, review comments: 41
+  files; no comments or reviews exist) → `--text <export>` **exit 0**. No GitHub text hit → no stop-and-ask.
+- **E-unit:** `go test -race ./...` green after the fixture change (before commit 2, ≤ 2026-12-10T09:08:58Z + the run); `--self-test` 19/19 on macOS
+  and ubuntu 24.04; shellcheck: info-level notes only (SC2012 `ls -ld` for the mode, SC2015, SC2016 — intended).
+- **E-rerun (final script, 2026-12-10T09:21:13Z, hooks refreshed by `--install-hook`, copy byte-identical):** base
+  export exit 1 (43 lines / 14 distinct lines / 8 files, unchanged); head `--tree` 0; PR export 0; pre-commit demo
+  exit 1 (6 index-only lines + hint); commit-msg demo exit 1 (7 lines, index-only); `--tree` after removal 0; main
+  checkout pre-commit 0; missing denylist `--staged` 2, `--tree` 2. `--self-test` 23/23 on macOS and ubuntu 24.04.
+- **E-mut2 (review fixes):** removing `--no-color` → 2 failures; `ACMRT`→`ACMR` → 2; no backslash strip → 8; no
+  XDG check → 1; old continuation strip → 8; a hook that always exits 2 → 1; not reading the file → 9. The
+  read-failure marker (`$TMP/failed`) is a defensive fail-closed branch no harness case reaches (mutation-equivalent).
+
+## Review triage (fresh-context reviewer: spec + diff + ledger; report 2026-12-10, no private text in it)
+| # | sev | finding | disposition |
+|---|---|---|---|
+| 1 | major | `color.grep=always`/`color.ui=always` made `--staged` (and the hook) miss a staged hit | fixed: `--no-color` on every `git grep` and the `git diff`; self-test case under `GIT_CONFIG_PARAMETERS` |
+| 2 | minor | paragraph-pass read failures unchecked | fixed: `para_files` checks each reader and awk's status, exit 2 on failure |
+| 3 | minor | `--diff-filter=ACMR` misses a type change (symlink → file) | fixed: `ACMRT` (deviation, ADR-020); self-test case |
+| 4 | minor | continuation lines strip only `>`; `//`, `#`, `*`, `\|` wraps missed | fixed: strip leading `[ \t>#/*\|-]+`, trailing `[ \t\|]+`; an alnum-only join was rejected (it would make a fragment entry match public text) |
+| 5 | minor | self-test gaps: no clean commit through the hooks, no line-number assertion, backslash/XDG untested | fixed: all four added (23 checks) |
+| 6 | minor | wording in this ledger's Denylist section and inventory pass (i) | fixed (neutral counts) |
+| 7 | nit | same-entry wrapped copy hidden while a line hit exists in the paragraph | documented (script comment, ADR-020) |
+| 8 | nit | `--text` basename pathspec globbing | fixed: `:(literal)` |
+| 9 | nit | hooks run a snapshot copy | documented (AGENTS.md, ADR-020); hooks re-installed after every change |
+| 10 | nit | `curl` without retry | fixed: `--retry 3` |
+| Q6 | — | profile tokens: keep (argument recorded in ADR-020) | kept |
+
+## Gap table
+| item | required layer | achieved layer | status | evidence |
+|---|---|---|---|---|
+| AC1 inventory | engineered | engineered | met | `docs/build/reports/T8b-redaction-inventory.md` (15 rows, K1–K12, class test, Derivation); `--text` exit 0 |
+| AC2 zero hits both ways | engineered | engineered | met | E-base, E-head, E-prtext, E-rerun |
+| AC3 validator | engineered | engineered | met | tree: only the D-T4-1 false positive; `--staged` 0 before commits 1, 2, 3 and the closeout; `--range 46da499..HEAD` 0 |
+| AC4 guard | live-executed | live-executed | met (CI leg: see `ci:` at close) | E-guard, E-missing, E-main, E-rerun; CI `privacy` job on the PR |
+| AC5 rules + ADR | engineered | engineered | met | AGENTS.md § Privacy; manifest rule; ADR-020 (all deliverable-7 items + Q6 + deviation); index regenerated |
+| AC6 gitleaks at the end | engineered | engineered | met | E-gitleaks (closeout) |
+| AC7 universal | agentic | agentic | met | this ledger; BUILD_INDEX/LEDGER at close |
+| D1 inventory / D2 placeholders / D3 class test / D4 F+X commit / D5 P commit | engineered | engineered | met / met / met / met (`c665ada`) / n-a (no P rows) | inventory; ADR-020 |
+| D6a–d rule, script, denylist, CI | engineered | engineered | met | commits 1f4eba6 + commit 3; Denylist section |
+| D7 ADR-020 after the last redaction | engineered | engineered | met | commit 3 |
+| Out of scope: no history rewrite, no force-push, no GitHub text edit, no product logic, no trace-capture/validator/agent-skills change | — | — | met | `git diff 46da499` touches only the listed files; `internal/` only the fixture's `name` |
+| Invariants 1–8, 10 untouched; invariant 9 extended | — | — | met | no product code changed; `go test -race ./...` green |
+| Operating clauses (clock, CI read, layers, no living pins, append-only, gate words verbatim, harness) | — | — | met | stamps from `date -u`; self-test asserts no living record |
+| Size budget 400 | — | 400 | met | `git diff --numstat 46da499` over script, CI, `.gitleaks.toml`, AGENTS.md, manifest, ADR-020 = 400 |

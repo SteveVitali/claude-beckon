@@ -67,14 +67,15 @@ line_pass() {
   while IFS= read -r e; do
     k=$((k + 1))
     printf '%s\n' "$e" > "$TMP/one"
-    "$@" -I -i -F -n -z -f "$TMP/one" -- "$spec" | tr '\000' '\001' | awk -F"$SEP" -v k="$k" -v s="$SEP" '{print $1 s $2 s k}' >> "$TMP/hits"
+    "$@" --no-color -I -i -F -n -z -f "$TMP/one" -- "$spec" | tr '\000' '\001' | awk -F"$SEP" -v k="$k" -v s="$SEP" '{print $1 s $2 s k}' >> "$TMP/hits"
     rc=${PIPESTATUS[0]}
     [ "$rc" -le 1 ] || die "git grep failed (exit $rc)"
   done < "$TMP/pat"
 }
 
 # para_pass — reads files framed by SEP F SEP <path> lines on stdin; reports an entry found only once a
-# paragraph's lines are joined (a single-line hit is the line pass's).
+# paragraph's lines are joined (a single-line hit is the line pass's; while one line of a paragraph holds an entry,
+# a wrapped copy of the same entry in that paragraph shows only after the first is fixed).
 para_pass() {
   awk -v low="$TMP/low" -v norm="$TMP/norm" -v s="$SEP" '
     BEGIN { while ((getline l < low) > 0) R[++n] = l; n = 0; while ((getline l < norm) > 0) E[++n] = l }
@@ -88,12 +89,20 @@ para_pass() {
     index($0, s "F" s) == 1 { flush(); F = substr($0, 4); ln = 0; next }
     { ln++; raw = tolower($0) }
     raw ~ /^[ \t\r]*$/ { flush(); next }
-    { t = raw; if (np) sub(/^[ \t>]+/, "", t); gsub(/\\/, "", t); gsub(/[ \t\r]+/, " ", t); sub(/^ /, "", t); sub(/ $/, "", t)
+    { t = raw; if (np) sub(/^[ \t>#\/*|-]+/, "", t); sub(/[ \t|]+$/, "", t); gsub(/\\/, "", t); gsub(/[ \t\r]+/, " ", t); sub(/^ /, "", t); sub(/ $/, "", t)
       if (!np) ps = ln; L[++np] = raw; J = (np == 1 ? t : J " " t) }
     END { flush() }' >> "$TMP/hits"
 }
 
-frame() { printf '\n%sF%s%s\n' "$SEP" "$SEP" "$1"; }
+# para_files <reader…> — frames each file named in $TMP/list for para_pass; any read failure is exit 2.
+para_files() {
+  : > "$TMP/failed"
+  while IFS= read -r f; do
+    printf '\n%sF%s%s\n' "$SEP" "$SEP" "$f"; "$@" "$f" || echo "$f" >> "$TMP/failed"
+  done < "$TMP/list" | para_pass
+  [ "${PIPESTATUS[1]}" = 0 ] && [ ! -s "$TMP/failed" ] || die "cannot read every file for the paragraph pass"
+}
+blob() { git cat-file blob ":0:$1"; }
 
 # report [keep-list] — prints the hits (only paths in keep-list, NUL-separated, when given) and sets the exit.
 report() {
@@ -113,8 +122,9 @@ scan_tree() {
   cd "$(git rev-parse --show-toplevel)" || die "cannot enter the work tree"
   : > "$TMP/hits"
   line_pass . git grep
-  git grep -I -l -z -e '^' > "$TMP/files" || [ $? = 1 ] || die "git grep failed"
-  tr '\000' '\n' < "$TMP/files" | while IFS= read -r f; do frame "$f"; cat -- "$f"; done | para_pass
+  git grep --no-color -I -l -z -e '^' > "$TMP/files" || [ $? = 1 ] || die "git grep failed"
+  tr '\000' '\n' < "$TMP/files" > "$TMP/list"
+  para_files cat --
   report
 }
 
@@ -122,27 +132,28 @@ scan_staged() {
   git rev-parse --show-toplevel > /dev/null 2>&1 || die "not inside a git work tree"
   cd "$(git rev-parse --show-toplevel)" || die "cannot enter the work tree"
   : > "$TMP/hits"
-  git diff --cached --name-only --no-renames --diff-filter=ACMR -z > "$TMP/staged" || die "git diff failed"
+  git diff --cached --no-color --name-only --no-renames --diff-filter=ACMRT -z > "$TMP/staged" || die "git diff failed"
   [ -s "$TMP/staged" ] || return 0
   line_pass . git grep --cached
-  git grep --cached -I -l -z -e '^' > "$TMP/files" || [ $? = 1 ] || die "git grep failed"
+  git grep --no-color --cached -I -l -z -e '^' > "$TMP/files" || [ $? = 1 ] || die "git grep failed"
   tr '\000' '\n' < "$TMP/files" > "$TMP/files.nl"
-  tr '\000' '\n' < "$TMP/staged" | awk 'NR == FNR { K[$0] = 1; next } ($0 in K)' - "$TMP/files.nl" |
-    while IFS= read -r f; do frame "$f"; git cat-file blob ":0:$f"; done | para_pass
+  tr '\000' '\n' < "$TMP/staged" | awk 'NR == FNR { K[$0] = 1; next } ($0 in K)' - "$TMP/files.nl" > "$TMP/list"
+  para_files blob
   report "$TMP/staged"
 }
 
 scan_text() {
   local tgt="$1" base spec pre
   [ -e "$tgt" ] || die "no such file or directory: $tgt"
-  if [ -d "$tgt" ]; then base="$tgt"; spec=.; else base="$(dirname -- "$tgt")"; spec="$(basename -- "$tgt")"; fi
+  if [ -d "$tgt" ]; then base="$tgt"; spec=.; else base="$(dirname -- "$tgt")"; spec=":(literal)$(basename -- "$tgt")"; fi
   pre="${base%/}/"
   cd "$base" || die "cannot enter $base"
   unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE
   : > "$TMP/hits"
   line_pass "$spec" git grep --no-index --no-exclude-standard
-  git grep --no-index --no-exclude-standard -I -l -z -e '^' -- "$spec" > "$TMP/files" || [ $? = 1 ] || die "git grep failed"
-  tr '\000' '\n' < "$TMP/files" | while IFS= read -r f; do frame "$f"; cat -- "$f"; done | para_pass
+  git grep --no-color --no-index --no-exclude-standard -I -l -z -e '^' -- "$spec" > "$TMP/files" || [ $? = 1 ] || die "git grep failed"
+  tr '\000' '\n' < "$TMP/files" > "$TMP/list"
+  para_files cat --
   awk -F"$SEP" -v p="$pre" -v s="$SEP" '{print p $1 s $2 s $3}' "$TMP/hits" > "$TMP/h2" && mv "$TMP/h2" "$TMP/hits"
   report
 }
@@ -170,24 +181,29 @@ self_test() {
     checks=$((checks + 1))
     if [ "$got" != "$want" ]; then echo "self-test FAIL: $* exited $got, want $want" >&2; fails=$((fails + 1)); fi
     leaked "$*"
-    if [ "$want" = 1 ] && ! awk '/^[^ ]+:[0-9]+: denylist entry #1$/ {f = 1} END {exit !f}' "$st/out"; then
-      echo "self-test FAIL: $* did not print path:line: denylist entry #1" >&2; fails=$((fails + 1))
+    if [ "$want" = 1 ] && ! awk -v w="${AT:-}" '/^[^ ]+:[0-9]+: denylist entry #1$/ && index($0, w) {f = 1} END {exit !f}' "$st/out"; then
+      echo "self-test FAIL: $* did not print path:line: denylist entry #1 ${AT:-}" >&2; fails=$((fails + 1))
     fi
   }
   git init -q "$st/repo" || die "git init failed"
-  printf 'intro\n\nsee the Zephyr\n> Quokka  lantern note\n' > "$st/repo/wrapped.md"
+  printf 'intro\n\nsee the Zephyr\n> Quo\\kka |\n// lantern note\n' > "$st/repo/wrapped.md"
+  ln -s clean.md "$st/repo/link.md"
   printf 'plain\n' > "$st/repo/clean.md"
-  g add wrapped.md clean.md && g commit -q --no-verify -m planted || die "git commit failed"
-  run 1 --tree
+  g add wrapped.md clean.md link.md && g commit -q --no-verify -m planted || die "git commit failed"
+  AT="wrapped.md:3:" run 1 --tree
   run 1 --text "$st/repo/wrapped.md"
   run 1 --text "$st/repo"
   printf 'one %s line\n' "ZEPHYR QUOKKA LANTERN" > "$st/repo/staged.md"
   g add staged.md
   run 1 --staged
+  GIT_CONFIG_PARAMETERS="'color.ui=always' 'color.grep=always'" run 1 --staged
   g rm -q --cached staged.md && rm -f "$st/repo/staged.md"
   printf 'x\n' >> "$st/repo/wrapped.md" && g add wrapped.md
   run 1 --staged
   g rm -q -f wrapped.md && g commit -q --no-verify -m removed || die "git commit failed"
+  rm -f "$st/repo/link.md" && printf 'zephyr quokka lantern\n' > "$st/repo/link.md" && g add link.md
+  run 1 --staged
+  g rm -q -f link.md && g commit -q --no-verify -m unlinked || die "git commit failed"
   run 0 --tree
   run 0 --staged
   run 0 --text "$st/repo"
@@ -201,6 +217,7 @@ self_test() {
   DL="$st/loose" run 2 --tree
   mkdir -p "$st/home/.config/claude-beckon" && cp -p "$st/deny" "$st/home/.config/claude-beckon/deny"
   HOME="$st/home" DL="$st/home/.config/claude-beckon/deny" run 2 --tree
+  XDG_CONFIG_HOME="$st/home/.config" DL="$st/home/.config/claude-beckon/deny" run 2 --tree
   # the hooks: a foreign hook is kept; a global core.hooksPath stops; installed hooks refuse a planted commit
   printf '#!/bin/sh\nexit 0\n' > "$st/repo/.git/hooks/pre-commit"
   run 2 --install-hook
@@ -220,6 +237,10 @@ self_test() {
     echo "self-test FAIL: the commit-msg hook let a planted message through" >&2; fails=$((fails + 1))
   fi
   leaked commit-msg
+  checks=$((checks + 1))
+  if ! (cd "$st/repo" && BECKON_PRIVACY_DENYLIST="$st/deny" g commit -q --allow-empty -m clean) > "$st/out" 2>&1; then
+    echo "self-test FAIL: the hooks refused a clean commit" >&2; fails=$((fails + 1))
+  fi
   [ "$fails" = 0 ] || { echo "privacy-check self-test: $fails failure(s) in $checks checks" >&2; exit 1; }
   echo "privacy-check self-test: $checks checks passed (this proves the logic, not the denylist's coverage)"
 }

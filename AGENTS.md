@@ -61,7 +61,8 @@ ratified.
   syntax-valid form such as `operator-session-a` in fixtures.
 - The private denylist lives at `~/.config/claude-beckon-dev/denylist` (0600, never committed). The repo's
   pre-commit and commit-msg hooks run the check (`tools/privacy-check.sh --install-hook`), and a worker runs
-  `tools/privacy-check.sh --staged` itself before every commit. Exit 2 (no denylist) is never green.
+  `tools/privacy-check.sh --staged` itself before every commit. Exit 2 (no denylist) is never green. The hooks run a
+  copy of the script: after changing it, re-run `--install-hook`.
 
 ## Build memory
 
