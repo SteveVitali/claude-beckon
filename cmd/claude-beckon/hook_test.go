@@ -167,7 +167,7 @@ func TestHookNeverFails(t *testing.T) {
 		head, tail := `{"event":"UserPromptSubmit","prompt":"`, `"}`
 		return []byte(head + strings.Repeat("a", n-len(head)-len(tail)) + tail)
 	}
-	never, _ := io.Pipe() // a stdin that never closes
+	never, neverW := io.Pipe() // a stdin that never closes (until the test ends)
 	file := filepath.Join(t.TempDir(), "file")
 	os.WriteFile(file, nil, 0o600)
 	roState, roSpool := t.TempDir(), t.TempDir()
@@ -206,6 +206,21 @@ func TestHookNeverFails(t *testing.T) {
 	if !strictTiming() {
 		deadline, budget = time.Second, 2*time.Second
 	}
+	// The hook returns at its deadline and leaves its work running, as in
+	// production, where the process then exits. Here the work outlives the
+	// case, so the test waits for every one to end before the temp dirs it
+	// writes into are removed (OPEN FINDINGS 2026-12-10: TempDir race).
+	var works []<-chan struct{}
+	defer func() {
+		neverW.Close()
+		for _, w := range works {
+			select {
+			case <-w:
+			case <-time.After(30 * time.Second):
+				t.Error("a hook's work never ended")
+			}
+		}
+	}()
 	for name, c := range cases {
 		state := c.state
 		if state == "" {
@@ -213,6 +228,7 @@ func TestHookNeverFails(t *testing.T) {
 		}
 		g := hookGlobals(t, map[string]string{paths.EnvStateDir: state})
 		g.spoolWrite, g.hookDeadline = c.write, deadline
+		g.hookWait = func(done <-chan struct{}) { works = append(works, done) }
 		var out, errOut bytes.Buffer
 		t0 := time.Now()
 		code := runWith(g, []string{"hook"}, c.stdin, &out, &errOut)

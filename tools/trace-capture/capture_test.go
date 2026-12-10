@@ -40,12 +40,14 @@ func TestSanitiseRejectsTokens(t *testing.T) {
 			"payload": {rec(1, nil, `{"prompt":"use `+tok+` please"}`)},
 			"env":     {rec(1, map[string]string{"TERM_PROGRAM": tok}, `{}`)},
 		} {
-			if _, _, err := sanitise(recs, nil, "/Users/someone"); !errors.Is(err, ErrTokenShaped) {
+			if _, _, err := sanitise(recs, nil, "/Users/someone", SandboxRoot); !errors.Is(err, ErrTokenShaped) {
 				t.Errorf("%s in %s: err = %v, want ErrTokenShaped", name, where, err)
 			}
 		}
-		reg := [][]byte{[]byte(`{"t":2,"pid":1,"name":"` + tok + `"}`)}
-		if _, _, err := sanitise([]captured{rec(1, nil, `{}`)}, reg, "/h"); !errors.Is(err, ErrTokenShaped) {
+		reg := [][]byte{[]byte(`{"t":2,"pid":1,"status":"` + tok + `"}`)}
+		r := rec(1, nil, `{}`)
+		r.PPID = 1
+		if _, _, err := sanitise([]captured{r}, reg, "/h", SandboxRoot); !errors.Is(err, ErrTokenShaped) {
 			t.Errorf("%s in registry: err = %v", name, err)
 		}
 	}
@@ -63,11 +65,12 @@ func TestSanitiseRejectsTokens(t *testing.T) {
 }
 
 func TestSanitise(t *testing.T) {
-	env := map[string]string{"TERM_PROGRAM": "iTerm.app", "CLAUDE_CONFIG_DIR": "/Users/steve/.claude-x",
-		"CLAUDE_CODE_MESSAGING_TOKEN": "opaque", "PATH": "/usr/bin", "HOME": "/Users/steve"}
-	recs := []captured{rec(100.0, env, `{"cwd":"/Users/steve/p"}`), rec(101.25, nil, `{}`)}
+	env := map[string]string{"TERM_PROGRAM": "iTerm.app", "CLAUDE_CONFIG_DIR": "/Users/someone/.claude-x",
+		"CLAUDE_CODE_MESSAGING_TOKEN": "opaque", "PATH": "/usr/bin", "HOME": "/Users/someone"}
+	recs := []captured{rec(100.0, env, `{"cwd":"/Users/someone/p"}`), rec(101.25, nil, `{}`)}
+	recs[0].PPID = 7
 	reg := [][]byte{[]byte(`{"t":100.5,"pid":7,"status":"busy"}`), []byte(`not json`)}
-	events, registry, err := sanitise(recs, reg, "/Users/steve/")
+	events, registry, err := sanitise(recs, reg, "/Users/someone/", "/Users/someone/")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -86,6 +89,34 @@ func TestSanitise(t *testing.T) {
 	}
 	if strings.TrimSpace(string(registry)) != `{"dt":0.5,"pid":7,"status":"busy"}` {
 		t.Errorf("registry %s", registry)
+	}
+}
+
+// OPEN FINDINGS 2026-12-10 (T9): the sanitiser passed registry names and
+// prompts through. A session outside the sandbox root is refused whole (its
+// prompts are real); other sessions' registry lines are dropped; names
+// become session-N.
+func TestSanitisePrivacy(t *testing.T) {
+	for _, cwd := range []string{"/Users/someone/work/private-proj", "/private/tmpx/p", "/private/tmp/../../Users/someone"} {
+		_, _, err := sanitise([]captured{rec(1, nil, `{"cwd":"`+cwd+`","prompt":"real words"}`)}, nil, "/Users/someone", SandboxRoot)
+		if !errors.Is(err, ErrOutsideSandbox) {
+			t.Errorf("cwd %s: err = %v, want ErrOutsideSandbox", cwd, err)
+		}
+	}
+	r := rec(1, map[string]string{"CLAUDE_PID": "42"}, `{"cwd":"/private/tmp/beckon-t9/proj"}`)
+	reg := [][]byte{
+		[]byte(`{"t":1,"pid":42,"name":"Real Title A"}`),
+		[]byte(`{"t":2,"pid":99,"name":"Someone Else's Session"}`),
+		[]byte(`{"t":3,"pid":42,"name":"Real Title B"}`),
+		[]byte(`{"t":4,"pid":42,"name":"Real Title A"}`),
+	}
+	_, out, err := sanitise([]captured{r}, reg, "/Users/someone", SandboxRoot)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := `{"dt":0,"name":"session-1","pid":42}` + "\n" + `{"dt":2,"name":"session-2","pid":42}` + "\n" + `{"dt":3,"name":"session-1","pid":42}` + "\n"
+	if string(out) != want {
+		t.Errorf("registry\n%s\nwant\n%s", out, want)
 	}
 }
 

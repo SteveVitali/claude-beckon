@@ -19,6 +19,7 @@ import (
 	"github.com/SteveVitali/claude-beckon/internal/notify"
 	"github.com/SteveVitali/claude-beckon/internal/paths"
 	"github.com/SteveVitali/claude-beckon/internal/platform"
+	"github.com/SteveVitali/claude-beckon/internal/presence"
 	"github.com/SteveVitali/claude-beckon/internal/spool"
 )
 
@@ -47,6 +48,14 @@ type globals struct {
 	// not timing (zero means hook.Deadline).
 	spoolWrite   func(dir string, r *spool.Record, pid int) (string, error)
 	hookDeadline time.Duration
+	// spawn starts this binary detached with args (degraded mode's
+	// hook-post, REQ-AR-10); only osGlobals sets it, so no test spawns. A
+	// test's hookWait receives the hook's work, to wait for it to end.
+	spawn    func(args ...string)
+	hookWait func(done <-chan struct{})
+	// usage reads this process's resource use for the daemon's events.log
+	// (REQ-PR-6); only osGlobals sets it.
+	usage func() Usage
 	// exe is the executable init writes into each hook handler; empty
 	// means this process's own (selfPath).
 	exe string
@@ -84,9 +93,9 @@ func osGlobals() *globals {
 	if runtime.GOOS == "darwin" {
 		mac = &macTools{search: notify.SearchPath(home, paths.OSEnv), osascript: notify.OsascriptPath,
 			lsregister: notify.LsregisterPath, iterm2: "/Applications/iTerm.app/Contents/Info.plist",
-			open: focus.OpenPath, ps: focus.PSPath, apps: focus.DefaultApps(home)}
+			open: focus.OpenPath, ps: focus.PSPath, apps: focus.DefaultApps(home), ioreg: presence.IORegPath}
 	}
-	return &globals{env: paths.OSEnv, home: home, goos: runtime.GOOS, uid: os.Getuid(),
+	return &globals{env: paths.OSEnv, home: home, goos: runtime.GOOS, uid: os.Getuid(), spawn: osSpawn, usage: osUsage,
 		managed: claudecode.ManagedSettingsPath(runtime.GOOS), mac: mac,
 		launchctl: func(args ...string) ([]byte, error) {
 			return exec.Command("/bin/launchctl", args...).CombinedOutput()
@@ -148,6 +157,8 @@ func newRootCmd(g *globals) *cobra.Command {
 	root.AddCommand(stubCommands()...)
 	root.AddCommand(newStatusCmd(g), newDaemonCmd(g), newConfigCmd(g), newVersionCmd(), newHookCmd(g),
 		newNotifyCmd(g), newDoctorCmd(g), newFocusCmd(g))
+	root.AddCommand(newMuteCmds(g)...)
+	root.AddCommand(newHookPostCmd(g))
 	return root
 }
 

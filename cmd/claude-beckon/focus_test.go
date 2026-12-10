@@ -15,9 +15,11 @@ import (
 	"github.com/SteveVitali/claude-beckon/internal/notify"
 	"github.com/SteveVitali/claude-beckon/internal/osa"
 	"github.com/SteveVitali/claude-beckon/internal/paths"
+	"github.com/SteveVitali/claude-beckon/internal/policy"
 	"github.com/SteveVitali/claude-beckon/internal/shim"
 	"github.com/SteveVitali/claude-beckon/internal/spool"
 	"github.com/SteveVitali/claude-beckon/internal/state"
+	"github.com/SteveVitali/claude-beckon/internal/store"
 )
 
 const paneUUID = "8BFB0233-0000-4000-8000-000000000001"
@@ -274,5 +276,105 @@ func TestFocusHealthBanner(t *testing.T) {
 	}
 	if cs := r.commands(t); len(cs) != 0 {
 		t.Errorf("commands %+v", cs)
+	}
+}
+
+// Operator decision 2026-12-10T08:34:53Z ("Follow spec: activate"): a click
+// on an ended background session's banner — crashed, or parked — takes
+// REQ-CL-4's exited fallback and activates the main terminal; it never
+// opens `claude attach`.
+func TestFocusEndedBackgroundSessionActivates(t *testing.T) {
+	for name, mut := range map[string]func(*state.Session){
+		"crashed": func(s *state.Session) { s.State, s.Error = state.Error, "exited unexpectedly" },
+		"parked":  func(s *state.Session) { s.State, s.Parked = state.Done, true },
+	} {
+		r := newFocusRig(t)
+		ended := r.g.clock().Add(-time.Minute)
+		bg := r.bg
+		bg.Ended = &ended
+		mut(&bg)
+		r.writeState(r.g.clock(), r.it, bg)
+		res := r.run("focus", "--banner", bg.Banner)
+		if res.code != 0 || !strings.Contains(res.stdout, "(exited): app (app)") {
+			t.Errorf("%s: %+v", name, res)
+		}
+		if got := r.osa.Argvs(); len(got) != 0 {
+			t.Errorf("%s: osascript ran %q, want no attach", name, got)
+		}
+		if got := r.open.Argvs(); len(got) != 1 || !slices.Equal(got[0], []string{"-b", "com.googlecode.iterm2"}) {
+			t.Errorf("%s: open %q, want the main terminal", name, got)
+		}
+		if cs := r.commands(t); len(cs) != 1 || cs[0].Cmd != spool.CmdSeen || cs[0].Banner != bg.Banner {
+			t.Errorf("%s: commands %+v", name, cs)
+		}
+	}
+}
+
+// REQ-PO-8: the digest's click focuses the most urgent session — blocked,
+// oldest first, then error, then done — and takes the digest away.
+func TestFocusDigestClick(t *testing.T) {
+	r := newFocusRig(t)
+	now := r.g.clock()
+	older := r.it
+	older.Key, older.Banner = "/c:104:1", state.BannerKey("/c:104:1")
+	older.Block = &state.Block{Kind: agent.BlockPermission, Since: now.Add(-time.Hour)}
+	older.Terminal = &state.Terminal{TTY: "/dev/ttys040", Env: map[string]string{"TERM_PROGRAM": "Apple_Terminal"}}
+	newer := r.it
+	newer.Block = &state.Block{Kind: agent.BlockPermission, Since: now.Add(-time.Minute)}
+	r.writeState(now, r.tm, newer, older)
+	r.osa.Answer("", "tab\n", 0)
+	res := r.run("focus", "--banner", notify.DigestKey)
+	if res.code != 0 || !strings.Contains(res.stdout, "the most urgent session") {
+		t.Fatalf("%+v", res)
+	}
+	if got := r.osa.Argvs(); len(got) != 1 || !slices.Equal(got[0], osa.Argv(focus.TerminalFocus, "/dev/ttys040")) {
+		t.Errorf("osascript %q, want the oldest block's tab", got)
+	}
+	cs := r.commands(t)
+	if len(cs) != 2 || cs[0].Cmd != spool.CmdSeen || cs[0].Banner != older.Banner ||
+		cs[1].Cmd != spool.CmdClearBanner || cs[1].Banner != notify.DigestKey {
+		t.Errorf("commands %+v, want seen for the session, then clear-banner for the digest", cs)
+	}
+	if calls := r.fake.Calls(); len(calls) != 2 || calls[0].Banner.Key != notify.DigestKey || calls[1].Banner.Key != older.Banner {
+		t.Errorf("notifier %+v", calls)
+	}
+	// with no one blocked, an error comes before a done
+	all := []state.Session{{Key: "d", State: state.Done}, {Key: "h", State: state.Error, Kind: agent.Headless},
+		{Key: "e", State: state.Error}, {Key: "i", State: state.Idle}}
+	if got := mostUrgent(all, nil); got == nil || got.Key != "e" {
+		t.Errorf("most urgent %+v", got)
+	}
+	// only the sessions the digest holds: a session that posted alone, or a
+	// muted one, is not the digest's
+	if got := mostUrgent(all, map[string]bool{"d": true, "e": false}); got == nil || got.Key != "d" {
+		t.Errorf("most urgent of the held %+v, want d", got)
+	}
+}
+
+// The daemon's record of which sessions a digest holds reaches focus.
+func TestFocusDigestHeldFromState(t *testing.T) {
+	r := newFocusRig(t)
+	now := r.g.clock()
+	blocked := r.it
+	blocked.Block = &state.Block{Kind: agent.BlockPermission, Since: now.Add(-time.Hour)}
+	done := r.tm
+	done.State, done.Since = state.Done, now.Add(-time.Minute)
+	os.MkdirAll(r.stateDir, 0o700)
+	pol := &policy.Snapshot{Banners: map[string]policy.Record{
+		blocked.Key: {Banner: blocked.Banner, Kind: notify.KindBlocked}, // posted alone
+		done.Key:    {Banner: notify.DigestKey, Kind: notify.KindDone, Digest: true},
+	}}
+	store.Write(store.Path(r.stateDir), &store.Snapshot{Written: now, Sessions: []state.Session{blocked, done}, Policy: pol,
+		Daemon: store.Daemon{PID: 1, Heartbeat: now}})
+	os.WriteFile(filepath.Join(r.stateDir, store.HeartbeatName), nil, 0o600)
+	os.Chtimes(filepath.Join(r.stateDir, store.HeartbeatName), now, now)
+	cfg, _ := r.g.loadConfig()
+	v, err := r.g.loadView(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, _ := resolveFocus(v.sessions, v.held, focusSel{banner: notify.DigestKey})
+	if s == nil || s.Key != done.Key {
+		t.Fatalf("digest click focuses %+v, want the held done session", s)
 	}
 }

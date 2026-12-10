@@ -1,0 +1,2 @@
+{"children":[],"dt":0.118,"entrypoint":"cli","kind":"interactive","name":"session-1","pid":43894,"sessionId":"f7abc091-6417-4549-9f7e-98ca0dce9a66","status":"idle","statusUpdatedAt":1796898396856,"waitingFor":null}
+{"children":["caffeinate"],"dt":7.244,"entrypoint":"cli","kind":"interactive","name":"session-1","pid":43894,"sessionId":"f7abc091-6417-4549-9f7e-98ca0dce9a66","status":"idle","statusUpdatedAt":1796898403946,"waitingFor":null}

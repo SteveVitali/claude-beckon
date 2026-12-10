@@ -2,6 +2,7 @@ package focus
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -488,5 +489,41 @@ func TestGUIAncestor(t *testing.T) {
 	f := &Focuser{Procs: func() ([]Proc, error) { return ps, nil }}
 	if term, _ := f.host(22); term != ITerm2 {
 		t.Errorf("iTermServer: %q", term)
+	}
+}
+
+// The iTerm2 and Terminal.app presence inputs (REQ-D-18): a static,
+// read-only program each, located by the session's identity; iTerm2 reports
+// its pane by unique id, Terminal by tty; other terminals have none.
+func TestPresenceInputs(t *testing.T) {
+	r := newRig(t)
+	p := Presence{OSA: r.f.OSA}
+	name, it, id, ok := p.Locate(iterm("/dev/ttys004").Env, "/dev/ttys004")
+	if !ok || name != ITerm2 || id != uuid {
+		t.Fatalf("iTerm2: %s %q %v", name, id, ok)
+	}
+	r.osa.Answer("", "front\t"+uuid+"\t/dev/ttys004\n", 0)
+	if pane, err := it.Current(); err != nil || !pane.Front || pane.ID != uuid || pane.TTY != "/dev/ttys004" {
+		t.Errorf("iTerm2 pane %+v %v", pane, err)
+	}
+	if got := r.osa.Argvs(); len(got) != 1 || !slices.Equal(got[0], osa.Argv(ITermCurrent)) {
+		t.Errorf("argv %q", got)
+	}
+	_, tm, id, ok := p.Locate(map[string]string{"TERM_PROGRAM": "Apple_Terminal"}, "/dev/ttys031")
+	if !ok || id != "" {
+		t.Fatalf("Terminal: %q %v", id, ok)
+	}
+	for out, want := range map[string]string{"back": "{false  }", "off": "{false  }", "front\t\t/dev/ttys031": "{true  /dev/ttys031}"} {
+		r.osa.Answer("", out, 0)
+		if pane, err := tm.Current(); err != nil || fmt.Sprint(pane) != want {
+			t.Errorf("%q: %v %v", out, pane, err)
+		}
+	}
+	r.osa.Answer("", "", 1)
+	if _, err := tm.Current(); err == nil {
+		t.Error("a failed script read as an answer")
+	}
+	if _, _, _, ok := p.Locate(map[string]string{"TERM_PROGRAM": "ghostty"}, ""); ok {
+		t.Error("ghostty has no presence input until T10")
 	}
 }

@@ -106,9 +106,9 @@ func (g *globals) runFocus(out io.Writer, sel focusSel) (err error) {
 		fmt.Fprintln(out, "cannot read the sessions:", err)
 	}
 	f, on := g.focuser(cfg, v.sessions)
-	s, how := resolveFocus(v.sessions, sel)
+	s, how := resolveFocus(v.sessions, v.held, sel)
 	var t *focus.Target
-	if s != nil && s.State != state.Exited {
+	if s != nil && !gone(*s) {
 		t = targetOf(*s)
 	} else if s != nil {
 		how += " (exited)"
@@ -125,6 +125,13 @@ func (g *globals) runFocus(out io.Writer, sel focusSel) (err error) {
 		c := spool.Command{Cmd: spool.CmdSeen, Banner: s.Banner}
 		if _, err := spool.WriteCommand(spool.Dir(stateDir), c, g.clock(), os.Getpid()); err != nil {
 			res.Steps = append(res.Steps, "ask the daemon to mark it seen: "+err.Error())
+		}
+	}
+	if sel.banner == notify.DigestKey { // the digest is gone: its sessions are no longer held
+		c := spool.Command{Cmd: spool.CmdClearBanner, Banner: notify.DigestKey}
+		at := g.clock().Add(time.Nanosecond) // after seen; a distinct command file name
+		if _, err := spool.WriteCommand(spool.Dir(stateDir), c, at, os.Getpid()); err != nil {
+			res.Steps = append(res.Steps, "ask the daemon to clear the digest: "+err.Error())
 		}
 	}
 	// the clicked banner, and the session's own, go now: the daemon may
@@ -160,7 +167,7 @@ func (g *globals) runFocus(out io.Writer, sel focusSel) (err error) {
 // a live session wins over an exited one). For a banner key it matches the
 // session's banner, then `notify --test`'s key for the session (ADR-017).
 // how describes the match, "" for none.
-func resolveFocus(ss []state.Session, sel focusSel) (*state.Session, string) {
+func resolveFocus(ss []state.Session, held map[string]bool, sel focusSel) (*state.Session, string) {
 	ordered := slices.Clone(ss)
 	ui.Order(ordered)
 	match := func(ok func(s state.Session) bool) *state.Session {
@@ -174,6 +181,9 @@ func resolveFocus(ss []state.Session, sel focusSel) (*state.Session, string) {
 	var s *state.Session
 	how := "session "
 	switch {
+	case sel.banner == notify.DigestKey: // the storm guard's digest (REQ-PO-8)
+		how = "the most urgent session, "
+		s = mostUrgent(ordered, held)
 	case sel.banner != "":
 		if s = match(func(s state.Session) bool { return s.Banner == sel.banner }); s == nil {
 			how = "test banner for session "
@@ -193,6 +203,40 @@ func resolveFocus(ss []state.Session, sel focusSel) (*state.Session, string) {
 		return nil, ""
 	}
 	return s, how + sessionLabel(*s)
+}
+
+// gone reports whether focus takes REQ-CL-4's exited fallback for s: it
+// has exited, or it is a background session whose process has ended —
+// crashed or parked — so `claude attach` would show a stale view at best
+// (operator decision 2026-12-10T08:34:53Z, "Follow spec: activate").
+func gone(s state.Session) bool {
+	return s.State == state.Exited || s.Kind == agent.Background && s.Ended != nil
+}
+
+// mostUrgent is the session a digest's click focuses (REQ-PO-8): of the
+// sessions the digest holds (all of them when the daemon's record is not
+// readable), blocked, oldest block first, then error, then done; never a
+// headless one.
+func mostUrgent(ss []state.Session, held map[string]bool) *state.Session {
+	holds := slices.ContainsFunc(ss, func(s state.Session) bool { return held[s.Key] })
+	var best *state.Session
+	rank := map[state.Name]int{state.Blocked: 1, state.Error: 2, state.Done: 3}
+	since := func(s *state.Session) time.Time {
+		if s.Block != nil {
+			return s.Block.Since
+		}
+		return s.Since
+	}
+	for i := range ss {
+		s := &ss[i]
+		if rank[s.State] == 0 || s.Kind == agent.Headless || holds && !held[s.Key] {
+			continue
+		}
+		if best == nil || rank[s.State] < rank[best.State] || rank[s.State] == rank[best.State] && since(s).Before(since(best)) {
+			best = s
+		}
+	}
+	return best
 }
 
 // targetOf is a session's focus target.

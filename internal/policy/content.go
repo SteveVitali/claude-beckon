@@ -21,7 +21,22 @@ import (
 const titleChars = 80
 
 func (p *Policy) content(s state.Session, kind notify.Kind, subtitle string) notify.Banner {
-	return notify.Banner{Key: s.Banner, Kind: kind, Title: p.title(s), Subtitle: clean(subtitle), Body: p.body(s, kind)}
+	return notify.Banner{Key: s.Banner, Kind: kind, Title: p.title(s), Subtitle: clean(subtitle), Body: p.body(s, kind),
+		Sound: p.sound(kind)}
+}
+
+// sound is a kind's notify.sounds entry (REQ-PO-12): an escalation uses the
+// blocked sound; "" is silent.
+func (p *Policy) sound(kind notify.Kind) string {
+	switch snd := p.opt.Notify.Sounds; kind {
+	case notify.KindBlocked:
+		return snd.Blocked
+	case notify.KindDone:
+		return snd.Done
+	case notify.KindError:
+		return snd.Error
+	}
+	return ""
 }
 
 // title is the session name, else the cwd leaf with its git branch, prefixed

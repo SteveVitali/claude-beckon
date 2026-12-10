@@ -47,19 +47,27 @@ type Input struct {
 	Lookup   func(pid int) (proc.Info, error)
 	Ancestry func(pid int) []proc.Info
 	Write    func(dir string, r *spool.Record, pid int) (string, error)
+	// After, when set, runs once the record is spooled at path: degraded
+	// mode's check (REQ-AR-10). It must not wait on anything.
+	After func(path string, r *spool.Record)
 }
 
 // Run spools one event and returns when that is done or deadline has passed,
 // whichever is first. It never panics. Work still running at the deadline is
 // abandoned: the process exits under it, and a half-written temp file is
-// never renamed into place (spool.SweepTemps removes it later).
-func Run(in Input, deadline time.Duration) {
+// never renamed into place (spool.SweepTemps removes it later). The channel
+// returned closes when the work ends, abandoned or not: a test waits on it
+// before removing the directories the work writes into.
+func Run(in Input, deadline time.Duration) <-chan struct{} {
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
 		defer func() { _ = recover() }()
 		if r := Capture(in); r != nil {
-			_, _ = in.Write(spool.Dir(paths.StateDir(in.Env, in.Home)), r, in.PID)
+			path, err := in.Write(spool.Dir(paths.StateDir(in.Env, in.Home)), r, in.PID)
+			if err == nil && in.After != nil {
+				in.After(path, r)
+			}
 		}
 	}()
 	t := time.NewTimer(deadline)
@@ -68,6 +76,7 @@ func Run(in Input, deadline time.Duration) {
 	case <-done:
 	case <-t.C:
 	}
+	return done
 }
 
 // Capture builds the spool record for one invocation (REQ-CL-3). A payload

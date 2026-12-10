@@ -122,6 +122,12 @@ const EventsLogName = "events.log"
 // (≤ 5 MB, §3.2).
 const eventsLogMax = 5 << 20
 
+// AppendEvent adds one line to the state dir's events.log, for a process
+// that posts while the daemon is down (degraded mode, REQ-AR-10).
+func AppendEvent(stateDir string, now time.Time, kind string, v any) {
+	(&eventsLog{path: filepath.Join(stateDir, EventsLogName)}).write(now, kind, v)
+}
+
 // eventsLog is events.log: one JSON line per change, decision, command or
 // spool disposition, for doctor and bug reports. A full file rotates to
 // events.log.1.

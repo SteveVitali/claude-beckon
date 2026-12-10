@@ -1,0 +1,3 @@
+{"children":["Python"],"dt":0.123,"entrypoint":"cli","kind":"interactive","name":"session-1","pid":42818,"sessionId":"faf4f94b-5ae8-40e9-a3ce-d995a4107cda","status":"idle","statusUpdatedAt":1796898331627,"waitingFor":null}
+{"children":["Python","caffeinate"],"dt":11.214,"entrypoint":"cli","kind":"interactive","name":"session-1","pid":42818,"sessionId":"faf4f94b-5ae8-40e9-a3ce-d995a4107cda","status":"waiting","statusUpdatedAt":1796898342777,"waitingFor":"input needed"}
+{"children":["Python","caffeinate"],"dt":21.246,"entrypoint":"cli","kind":"interactive","name":"session-1","pid":42818,"sessionId":"faf4f94b-5ae8-40e9-a3ce-d995a4107cda","status":"idle","statusUpdatedAt":1796898352832,"waitingFor":null}

@@ -26,3 +26,4 @@ One row per ADR, numeric order. Regenerate with `build-memory adr-index`
 | [ADR-018](ADR-018-focus-adapters-osa-runner-and-background-attach.md) | Focus adapters, the AppleScript runner and injection-safety helper, and background attach | T8 | Accepted |
 | [ADR-019](ADR-019-procstart-reading-and-start-adoption-guard.md) | The procStart reading, start adoption guarded by liveness, and the start-mismatch count | T8a | Accepted |
 | [ADR-020](ADR-020-public-tree-redaction-and-privacy-guard.md) | Redaction of operator-private text from the public tree, and the privacy guard | T8b | Accepted |
+| [ADR-021](ADR-021-policy-completion-presence-and-degraded-mode.md) | Policy completion, presence inputs and degraded mode | T9 | Accepted |

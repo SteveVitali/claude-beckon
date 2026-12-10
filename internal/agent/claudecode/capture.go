@@ -66,6 +66,19 @@ func (a *Adapter) CaptureHook(raw []byte, env paths.Env) (agent.Capture, error) 
 	return c, err
 }
 
+// Critical is agent.CriticalEvents: PermissionRequest and Stop are the
+// events degraded mode may post for (REQ-AR-10); whether a Stop qualifies is
+// decided after the fold.
+func (a *Adapter) Critical(payload json.RawMessage) bool {
+	var p struct {
+		Event string `json:"hook_event_name"`
+	}
+	if json.Unmarshal(payload, &p) != nil {
+		return false
+	}
+	return p.Event == "PermissionRequest" || p.Event == "Stop"
+}
+
 // profileOf derives the profile from a config dir (REQ-ST-2): .claude is
 // "default", .claude-<name> is <name>, anything else its own base name.
 func profileOf(dir string) string {

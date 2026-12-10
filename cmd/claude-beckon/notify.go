@@ -34,6 +34,9 @@ type macTools struct {
 	open, ps  string
 	apps      focus.Apps
 	agentOpts []claudecode.Option
+	// ioreg reads HID idle and the screen lock for the daemon's presence
+	// check (T9); "" leaves presence off.
+	ioreg string
 }
 
 // testWait is how long `notify --test` waits for terminal-notifier: long
