@@ -37,3 +37,4 @@ One row per ADR, numeric order. Regenerate with `build-memory adr-index`
 | [ADR-029](ADR-029-init-test-banner-covers-the-init-terminal.md) | init's step-6 test banner targets the terminal running init; per-terminal Automation is doctor's | CAP.3 | Accepted |
 | [ADR-030](ADR-030-load-tolerant-gates-and-second-precision-adoption.md) | Load-tolerant timing gates and verified hook delivery in tests; second-precision banner adoption | CAP.3 | Accepted |
 | [ADR-031](ADR-031-release-notes-from-the-changelog.md) | Release notes come from the CHANGELOG and pass the privacy check before publishing | CAP.3 | Accepted |
+| [ADR-032](ADR-032-waive-attach-tabs-for-ghostty-wezterm-kitty.md) | Waive REQ-D-17's attach tabs for Ghostty, WezTerm and kitty in v1 (R-1) | GATE-ACCEPT (orchestrator records the operator's waiver); obligation D-T10-10 | Accepted |
