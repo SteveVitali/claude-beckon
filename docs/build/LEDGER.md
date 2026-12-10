@@ -34,7 +34,7 @@ autonomy:        checkpoint
 mergePolicy:     AUTO-BOTTOM-UP           # NONE | OPERATOR | AUTO-BOTTOM-UP
 round:           1
 harness:         claude-code/claude-opus-5-5[1m]/subagent   # optional: <harness>/<model-id>/<tier>
-updatedAt:       2026-12-10T08:30:16Z
+updatedAt:       2026-12-10T08:34:53Z
 ```
 
 ## OPEN FINDINGS
@@ -65,6 +65,10 @@ updatedAt:       2026-12-10T08:30:16Z
 | 2026-12-10T07:03:35Z | GATE-G1 | GATE-G1 | threshold: one working day of real use + "continue" | (same words as the row above) | the operator waives the pre-registered "at least one working day on real sessions" threshold; beckon has been live on the operator's sessions since 2026-12-10T06:22:15Z; "please finish the build" stands for "says to continue" | waiver |
 | 2026-12-10T08:30:16Z | GATE-G1 | GATE-G1 | D-T8-2 second deferral | "New trigger: iTerm2 ≥ 3.7 (Recommended)" (CLI question tool) | keep D-T8-2 OPEN with a plan: owner operator, trigger = the operator's iTerm2 reaches ≥ 3.7, checked at GATE-ACCEPT at the latest; REQ-B-3's it2 path stays engineered until then | decision |
 | 2026-12-10T08:30:16Z | GATE-G1 | GATE-G1 | disposition | "you can do the gate-G1 tests yourself. I mark \"PASSED\" if you have no objections. please finish the build" (CLI chat) · "Fix first, then PASSED (Recommended)" (CLI question tool) | PASSED, on the pre-authorization row 2026-12-10T07:03:35Z whose three conditions now hold: T8a landed (PR #10 merged 4b783d0, ci: pass #10@c3517d1); fixed binary t8a-c3517d1 reinstalled, no false crash over 35.8 min live (run ledger T8a); Terminal.app click → exact tab 0.34–0.51 s by AXPress (3 clean runs 08:14–08:15Z). One-working-day threshold waived (row 2026-12-10T07:03:35Z). Clicks were AXPress on real banners, not a human finger. M4 (T9) may start | decision |
+| 2026-12-10T08:34:53Z | T9 | product | startup blocks | "One digest banner (Recommended)" (CLI question tool) | blocks found at daemon start go through the storm guard (REQ-PO-8) as one "N sessions need you" digest; escalation re-posts apply only to blocks that began after the daemon started — T9 implements it (OPEN FINDINGS 2026-12-10 product question) | decision |
+| 2026-12-10T08:34:53Z | T9 | product | ended-session click | "Follow spec: activate (Recommended)" (CLI question tool) | a click on an ended background session's banner takes REQ-CL-4's exited fallback (activate the terminal app), never opens `claude attach`; T9 fixes it as a conformance bug (T8a run ledger open finding) | decision |
+| 2026-12-10T08:34:53Z | HUMAN-H1 | human | repo visibility | "I've already made it public, so we may want to scrub now and let me know if anything sensitive got leaked" (CLI question tool, free text) | fact: SteveVitali/claude-beckon is PUBLIC (GitHub: public since 2026-12-09T07:39:44Z, 0 forks); H1 item 2 (visibility) answered as public. The scrub request is tentative → restated with options as a yes/no question before any scrub (BM-GATE-06); leak audit run (gitleaks over all refs + PR text: no credentials) | decision |
+| 2026-12-10T08:34:53Z | HUMAN-H1 | human | tag v1.0.0 + release + tap commit | "Authorise, if all green" (CLI question tool) | T13 may tag v1.0.0, publish the GitHub release and commit the homebrew-tap formula · expires: T13 · voided-by: any of T9–T12 not landing CI-green, a new blocking finding, the HOMEBREW_TAP_TOKEN secret not provided (provided: yes/no recorded only), or the operator revoking it | pre-authorization |
 
 ## RETURN PASS
 
