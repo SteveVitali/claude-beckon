@@ -4,7 +4,7 @@
 // the operator is active (HID idle under a minute) and the screen is
 // unlocked. T9 owns the inputs' interface (ADR-021) and implements the
 // machine inputs here and the iTerm2 and Terminal.app inputs in
-// internal/focus; T10 adds its adapters' Terminal implementations.
+// internal/focus, where T10 added the other terminals' Terminal implementations.
 //
 // Every input that cannot be read counts against presence (REQ-D-20): the
 // banner posts, and the session is not marked seen.

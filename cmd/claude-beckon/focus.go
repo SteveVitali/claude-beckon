@@ -22,9 +22,11 @@ import (
 	"github.com/SteveVitali/claude-beckon/internal/ui"
 )
 
-const focusLong = "focus brings you to a session's terminal: the exact iTerm2 pane or Terminal.app tab,\n" +
-	"or for a background session the tab attached to it (opening one in the main\n" +
-	"terminal, focus.attach_terminal, when none is attached). A banner's click runs\n" +
+const focusLong = "focus brings you to a session's terminal: the exact iTerm2, Ghostty, WezTerm or\n" +
+	"kitty pane, the Terminal.app tab, the tmux pane in the terminal showing it, or the\n" +
+	"editor window (Zed, VS Code, Cursor) that has the session's project open. For a\n" +
+	"background session it is the tab attached to it (opening one in the main terminal,\n" +
+	"focus.attach_terminal, when none is attached). A banner's click runs\n" +
 	"`focus --banner <key>`. Where the exact pane cannot be reached it activates the\n" +
 	"terminal application instead, and a session that has exited brings up the main\n" +
 	"terminal. It also marks the session seen and takes its banner away. It always\n" +
@@ -242,7 +244,7 @@ func mostUrgent(ss []state.Session, held map[string]bool) *state.Session {
 // targetOf is a session's focus target.
 func targetOf(s state.Session) *focus.Target {
 	t := &focus.Target{Label: sessionLabel(s), Kind: s.Kind, PID: s.PID, Agent: s.Agent, ConfigDir: s.ConfigDir,
-		SessionID: s.SessionID, Job: s.Job}
+		SessionID: s.SessionID, Job: s.Job, Cwd: s.Cwd}
 	if s.Start != nil {
 		t.Start = *s.Start
 	}
@@ -267,7 +269,7 @@ func (g *globals) focuser(cfg config.Config, ss []state.Session) (*focus.Focuser
 	}
 	m := g.mac
 	f.OSA = osa.Runner{Path: m.osascript, Timeout: cfg.Focus.AppleScriptTimeout}
-	f.Open, f.IT2, f.Installed = m.open, m.apps.IT2(), m.apps.Installed
+	f.Open, f.IT2, f.Installed, f.Tools = m.open, m.apps.IT2(), m.apps.Installed, m.apps.Tools()
 	f.Procs = func() ([]focus.Proc, error) { return focus.PS(m.ps, focusPSTimeout) }
 	opts := append([]claudecode.Option{claudecode.WithHome(g.home), claudecode.WithEnv(g.env)}, m.agentOpts...)
 	agents := newAgents(opts...)

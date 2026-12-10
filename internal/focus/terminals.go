@@ -177,3 +177,51 @@ func orTTY(uuid, tty string) string {
 	}
 	return "on " + tty
 }
+
+// GhosttyFocus focuses the Ghostty terminal whose tty is argv 1, bringing
+// its window to the front, and activates Ghostty (REQ-D-3; the AppleScript
+// dictionary of Ghostty 1.4, whose terminals have a tty). It prints "pane",
+// or "missing".
+var GhosttyFocus = []string{
+	"on run argv",
+	"set theTTY to item 1 of argv",
+	`tell application id "com.mitchellh.ghostty"`,
+	"set ttys to tty of terminals",
+	"if class of ttys is not list then set ttys to {ttys}",
+	"repeat with i from 1 to count of ttys",
+	"if item i of ttys is theTTY then",
+	"focus terminal i",
+	"activate",
+	`return "pane"`,
+	"end if",
+	"end repeat",
+	"end tell",
+	`return "missing"`,
+	"end run",
+}
+
+// ghostty focuses the Ghostty terminal on tty (REQ-D-3). A Ghostty older
+// than GhosttySince has no terminal tty to match, so it is only activated;
+// a failing script (a changed preview dictionary, or
+// `macos-applescript = false`) degrades to activating Ghostty.
+func (f *Focuser) ghostty(r *Result, tty string) {
+	switch v := f.Tools.Ghostty; {
+	case v != "" && !ghosttyScriptable(v):
+		r.step("Ghostty %s cannot find a terminal by tty (1.4 or later)", v)
+	case tty == "":
+		r.step("no tty for the Ghostty terminal")
+	default:
+		out, err := f.script(r, Ghostty, GhosttyFocus, tty)
+		switch {
+		case err != nil:
+			r.step("Ghostty AppleScript: %v", err)
+		case out == "pane":
+			r.Adapter, r.Level = Ghostty, Pane
+			r.step("Ghostty focused the terminal on %s", tty)
+			return
+		default:
+			r.step("Ghostty has no terminal on %s", tty)
+		}
+	}
+	f.activate(r, Ghostty)
+}

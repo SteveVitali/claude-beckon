@@ -76,6 +76,8 @@ func TestDaemonPresenceWiring(t *testing.T) {
 	ior.Answer("-c", `    "HIDIdleTime" = 2000000000`, 0)
 	ior.Answer("-n", `      "IOConsoleLocked" = No`, 0)
 	r.g.mac.ioreg = ior.Path
+	wez := shim.New(t, filepath.Dir(r.osa.Path), "wezterm")
+	r.g.mac.apps = focus.Apps{Bins: map[string][]string{focus.WezTerm: {wez.Path}}}
 	o := r.g.daemonOptions(r.g.exe, io.Discard)
 	p, ok := o.Suppress.(*presence.Checker)
 	if !ok || o.Presence != p {
@@ -93,5 +95,9 @@ func TestDaemonPresenceWiring(t *testing.T) {
 	}
 	if got := r.osa.Argvs(); len(got) != 1 || !slices.Equal(got[0], osa.Argv(focus.ITermCurrent)) {
 		t.Errorf("osascript %q", got)
+	}
+	// the other terminals' inputs get the programs this Mac has (T10)
+	if name, _, id, ok := p.Locate(map[string]string{"WEZTERM_PANE": "4"}, ""); !ok || name != focus.WezTerm || id != "4" {
+		t.Errorf("WezTerm presence input: %q %q %v", name, id, ok)
 	}
 }
