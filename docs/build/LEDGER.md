@@ -16,8 +16,8 @@
 
 ```
 projectStatus:   IN_PROGRESS   # NOT_STARTED | IN_PROGRESS | BLOCKED | PAUSED | DONE
-nextTicket:      CAP.1
-lastCompleted:   T13
+nextTicket:      CAP.3
+lastCompleted:   CAP.1
 blockedOn:       (nothing)
 pauseRequested:  false
 returnPass:      (none)             # comma-separated ticket ids only
@@ -28,13 +28,13 @@ dispatchTarget:  subagent · worker=claude-code/claude-opus-5-5[1m]/high · wind
 buildWorktree:   /Users/stevenvitali/claude-beckon-build
 buildBranchBase: stevenvitali/claude-beckon
 pinnedBaseSha:   d6c4fed9045ee281d5e7567c479b91ef1f73368d
-chainTip:        stevenvitali/claude-beckon-t13-release
+chainTip:        stevenvitali/claude-beckon-cap1
 benchmarkSet:    N/A
 autonomy:        checkpoint
 mergePolicy:     AUTO-BOTTOM-UP           # NONE | OPERATOR | AUTO-BOTTOM-UP
 round:           1
 harness:         claude-code/claude-opus-5-5[1m]/subagent   # optional: <harness>/<model-id>/<tier>
-updatedAt:       2026-12-10T19:08:24Z
+updatedAt:       2026-12-10T19:37:38Z
 ```
 
 ## OPEN FINDINGS
@@ -141,3 +141,4 @@ updatedAt:       2026-12-10T19:08:24Z
 - 2026-12-10 — HUMAN-H1 gate — SIGNED — orchestrator boundary after T12: close confirmed (ledger, BUILD_INDEX row, run ledger + trace, validator tree + --range 0a187fc..2be5c08 clean); ci: pass #15@2be5c08 (48567116173, all 5 checks); external: expected (pre-authorized); PR #12 merged ac680ed, #13 0b5d553, #14 8167b80, #15 1ce76a8. HUMAN-H1 readout written (agent-drafted sha256:da3025ec313a) and confirmed by the operator (2026-12-10T16:58:18Z, GATE DECISIONS): item 1 tap credential = gh keyring, process memory only (08:53:15Z); item 2 public + forward scrub (T8b); item 3 tag pre-authorization stands with the GNOME and AppArmor facts known. Deferrals: D-T12-1 → D-T12-3 and D-T9-2 → D-T9-4 (trigger GATE-ACCEPT, operator decisions), D-T9-3 waived (ADR-025). harness: claude-code/claude-opus-5-5[1m]/subagent · next: T13
 - 2026-12-10 — repair — external: PR #16 (T13 Phase A, head f6d5bb7, all 9 checks green) was merged into main as 6d96121 at 2026-12-10T17:42:19Z by the pr-chain-merge loop (acting as the operator account) while T13 was still in progress (READY TO TAG, before the licence decision). That is outside the ext:merge-in-order scope ("not the ticket in progress"). Effect: none on the release — the operator then chose MIT (GATE DECISIONS 2026-12-10T18:54:59Z), the LICENSE that merged; main CI passed at 6d96121. The licence/tap-README rows (39202b1) stay on the T13 branch and reach main with the next chain PR. v1.0.0 is tagged on 6d96121. harness: claude-code/claude-opus-5-5[1m]/subagent (orchestrator) · recorded 2026-12-10T19:01:56Z
 - 2026-12-10 — T13 done — stevenvitali/claude-beckon-t13-release · PR #16 (merged into main as 6d96121) · base main (forked from stevenvitali/claude-beckon-t12-linux@3c40d24) · v1.0.0 released: GoReleaser (darwin/linux × amd64/arm64 + checksums published; Windows built, not published), tap formula with terminal-notifier (macOS) and a `service` pinned to homebrew.mxcl.claude-beckon, checksum-verifying install.sh, README/SKILL.md/RELEASING.md/CHANGELOG/MIT LICENSE, CI release + brew rehearsals, dispatch-only release.yml and smoke.yml · tag v1.0.0 61fbfbc → 6d96121; release published 19:02:35Z; tap 0195a39 (formula, committed directly after GoReleaser's tap step failed on the token template, ADR-026 amendment; fixed on the branch c55a4f6) and 1735f00 (README entry) · **Verify:** release-check + brew rehearsals on clean runners every push; post-release smoke.yml 48623638920 green on macOS arm64/amd64 (doctor 0 FAIL) and Linux (one daemon; only the headless `notifier` FAIL); assets' checksums, binaries' version, install.sh from the tag into a sandbox · **Deferrals:** opened D-T13-1 → closed; closed D-T12-2 · **Deviations:** ADR-026 (REQ-CL-10 MET-DIFFERENTLY, the tap formula by direct commit); size 1,904 lines vs 1,500 · chainTip → stevenvitali/claude-beckon-t13-release · next → CAP.1 · ci: pass #16@f6d5bb7 (48604990157, 9 checks) · layer: public · harness: claude-code/claude-opus-5-5[1m]/subagent
+- 2026-12-10 — CAP.1 done — stevenvitali/claude-beckon-cap1 · PR #18 · base main (forked from stevenvitali/claude-beckon-t13-release@1e2882f) · capstone gap analysis: COVERAGE_MATRIX.csv (153 ids: MET 121 · MET-DIFFERENTLY 7 · MET-ENGINEERED 16 · PARTIAL 5 · WAIVED 1 · N/A 3; engineering closed 144/150, satisfied 128/150; highest layer public) + CAPSTONE_GAP_ANALYSIS.md (seam hunt S1–S13); verdicts committed cf4dda4 (19:30:29Z) before the first run-ledger read (19:30:38Z); post-read: 4 MET → MET-DIFFERENTLY (AR-2, UI-2, PO-8, D-9) · **Verify:** go test ./... ok; -race ×2 of the 3 load-sensitive cmd tests ok; 10-min budget CPU 0.664 % / RSS 16.0 MB PASS; deterministic matrix checker OK; probes P1–P6 read-only (release, tap formula, smoke 48623638920, main CI, privacy of notes/formula) · **Deferrals:** opened D-CAP.1-1 (spec amendments, no REC row in the minimal tail), D-CAP.1-2 (cross-cutting live legs); closed none · **Deviations:** none (routing: CAP.3 fixes REQ-PL-2 Linux daemon status, REQ-CL-8 Linux brew doctor advice, REQ-CF-3 reload scope, test hardening, composed degraded→daemon test; accept REQ-CL-7 step 6; defer REQ-D-17 via D-T10-10) · chainTip → stevenvitali/claude-beckon-cap1 · next → CAP.3 · ci: pass #18@3e6c879 (brew-rehearsal (macOS) 48629651257; brew-rehearsal (Linux, brew services) 48629651257; brew-rehearsal (Linux, init first) 48629651257; test (macos-latest) 48629651257; test (ubuntu-latest) 48629651257; windows-build 48629651257; privacy 48629651257; lint 48629651257; release-rehearsal 48629651257) · layer: engineered (analysis; production read-only) · harness: claude-code/claude-opus-5-5[1m]/subagent
