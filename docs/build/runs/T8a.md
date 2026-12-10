@@ -266,3 +266,9 @@ drift). Evidence is the code at c3517d1.
 
 ## Evidence report
 (Phase 6)
+- **External:** PR #10 was merged into `main` by SteveVitali at 2026-12-10T07:44:17Z (GitHub merge time), merge commit
+  4b783d0, at the CI-green code head c3517d1, during the live observation (pr-chain-merge loop; ext:merge-in-order).
+  051e034 (this ledger, the PR body) and the closeout commit reach `main` through the next PR on this chain.
+- **Closed:** 2026-12-10T08:12:00Z — PR #10 (base main), code head c3517d1
+- **ci: pass #10@c3517d1 (test (macos-latest) 48496719893; windows-build 48496719893; test (ubuntu-latest) 48496719893; lint 48496719893)** — attempt 1 failed (test (macos-latest): TestHookGate p99 14.62 ms > 10 ms, the known load flake, LEDGER
+  OPEN FINDINGS; internal/hook untouched); passed on the one re-run.

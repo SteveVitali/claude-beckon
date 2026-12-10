@@ -16,8 +16,8 @@
 
 ```
 projectStatus:   IN_PROGRESS   # NOT_STARTED | IN_PROGRESS | BLOCKED | PAUSED | DONE
-nextTicket:      T8a
-lastCompleted:   T8
+nextTicket:      GATE-G1
+lastCompleted:   T8a
 blockedOn:       (nothing)
 pauseRequested:  false
 returnPass:      (none)             # comma-separated ticket ids only
@@ -28,13 +28,13 @@ dispatchTarget:  subagent · worker=claude-code/claude-opus-5-5[1m]/high · wind
 buildWorktree:   /Users/stevenvitali/claude-beckon-build
 buildBranchBase: stevenvitali/claude-beckon
 pinnedBaseSha:   d6c4fed9045ee281d5e7567c479b91ef1f73368d
-chainTip:        stevenvitali/claude-beckon-t8-focus
+chainTip:        stevenvitali/claude-beckon-t8a-procstart
 benchmarkSet:    N/A
 autonomy:        checkpoint
 mergePolicy:     AUTO-BOTTOM-UP           # NONE | OPERATOR | AUTO-BOTTOM-UP
 round:           1
 harness:         claude-code/claude-opus-5-5[1m]/subagent   # optional: <harness>/<model-id>/<tier>
-updatedAt:       2026-12-10T07:12:37Z
+updatedAt:       2026-12-10T08:12:00Z
 ```
 
 ## OPEN FINDINGS
@@ -47,6 +47,7 @@ updatedAt:       2026-12-10T07:12:37Z
 - 2026-12-10 — product bug (found at GATE-G1, live): `procStart()` (internal/agent/claudecode/registry.go) re-reads the registry's UTC start time as local when that lands within procStartSlack (1 h) of `startedAt`; background sessions claimed ~5 h after their process pre-started (operator TZ UTC−5) get a wrong start, fail liveness and are declared crashed: false "Exited unexpectedly" banners for a live session (posted 06:22:17Z and 06:32:52Z), re-posting on rediscovery. → inserted ticket T8a. Evidence: docs/build/reports/GATE-G1-live-evidence.md §9(b).
 - 2026-12-10 — product question (found at GATE-G1, live): on daemon start, sessions seeded as blocked start their grace from the registry's old timestamp, so 5 needs-input banners for blocks hours/days old posted at once (spec-conformant: REQ-A-10, REQ-ST-8, REQ-PO-1; the storm guard REQ-PO-8 is T9's). → T9 must decide with the operator whether stale blocks found at startup post, and must cover the burst with REQ-PO-8. Evidence §9(a).
 - 2026-12-10 — product nit (found at GATE-G1, live): events.log mixes local (`-05:00`) and UTC (`Z`) timestamps in decision `at` fields. → T9 (log/record hygiene). Evidence §10.
+- 2026-12-10 — product question (found in T8a): `focus` takes the attach adapter for an ended `error` background session (crash) instead of REQ-CL-4's "exited or dropped → activate the attach_terminal app" fallback (GATE-G1 evidence §9(b)). Before T8a the "crashed" session was often alive, so attach helped; after T8a a crashed background session's process is really gone, and `claude attach <job>` on it is at best a stale view. → T9 decides with the operator (attach for a parked/listed job vs the REQ-CL-4 fallback). focus was not changed (T8a out of scope).
 
 ## GATE DECISIONS
 
@@ -96,3 +97,4 @@ updatedAt:       2026-12-10T07:12:37Z
 - 2026-12-10 — GATE-G1 gate — orchestrator boundary after T8: close confirmed (ledger, BUILD_INDEX row, run ledger + trace, validator tree + --range dde5363..6838b1a clean); ci: pass #9@6838b1a (48475230826, all 4 checks); external: expected — chain-merged(T1…T7), retargeted(#9 → main) (pre-authorized); PR #8 merged at dde5363 → cd5bb45 (2026-12-10T03:47:17Z) and PR #9 at 6838b1a → ab95353 (2026-12-10T04:55:07Z) by the orchestrator under ext:merge-in-order. Readout drafted: docs/build/readouts/GATE-G1.md (Status: PENDING; agent-drafted sha256 ca66fc66bc07…). Blocking OPEN rows (DEFERRALS rule 4): D-T6-1, D-T7-1, D-T8-1, D-T8-2 (operator). Note: T7's trace line records attempt 1 (attempt 1 under devin wrote none). Chain paused for the operator's disposition — never guessed past · nextTicket stays GATE-G1 · harness: claude-code/claude-opus-5-5[1m]/subagent
 - 2026-12-10 — GATE-G1 gate — live dogfood: beckon installed for real (2026-12-10 06:22:15Z: hooks in ~/.claude/settings.json (backup kept), LaunchAgent, ~/.local/bin binary @ae25ad2); D-T6-1 passed on real launchd (load, kill -9 → restart ≤ 2 s, stop/start); sub-agent battery (docs/build/reports/GATE-G1-live-evidence.md; clicks = AX press on real NC banners, not a human finger; stub model, account at its weekly limit): REQ-PR-1 2.05–2.78 s (5 runs), REQ-PR-2 0.30–2.96 s (4 runs), iTerm2 click → exact pane 0.24 s, background attach + reuse, minimized restore, notify --test (D-T7-1) PASS; Terminal.app click FAIL (Automation prompt dismissed); bug procStart → T8a. Operator words: pre-authorization + waiver rows 2026-12-10T07:03:35Z · nextTicket → T8a (insert) · harness: claude-code/claude-opus-5-5[1m]/subagent
 - 2026-12-10 — T8a inserted — `docs/tickets/08a_T8a__procstart-liveness-fix.md` (Round 1, chain row 8a after T8, before GATE-G1) authored by a scoped decompose-spec mode=extend: Phase 3 contract + Phase 4 fresh-context review (verdict "clean after fixes": 4 majors, 7 minors, all applied: the guard refuses only a start that contradicts a live pid and never applies a contradicting reading unless its sessionId matches (pid-reuse safety), dead-pid adoption kept for spool replay, the counter de-duplicated per (dir, pid, start), the replay calls Seen so the base reproduces crash → drop → `:0` re-seed → re-crash, concrete backup/rollback paths with temp-file + mv). Cause: `procStart()` local-time fallback (1 h window vs `startedAt`) misreads pre-started bg-spares; `lookup` adopts that start into the agents-seeded `:0` session without a liveness check; CheckLiveness then reports a crash (GATE-G1 evidence §9(b); planning read-only check: 22/22 live registry records' procStart == `TZ=UTC ps -o lstart`). Size budget 400 changed Go lines; corrective stamps REQ-AR-13, REQ-A-16, REQ-ST-6, REQ-PO-6; production mutation: the pre-authorized reinstall of ~/.local/bin/claude-beckon + LaunchAgent kickstart (GATE DECISIONS 2026-12-10T07:03:35Z). Branch stevenvitali/claude-beckon-t8a-procstart, forked from chainTip, PR base main · chainTip → stevenvitali/claude-beckon-t8-focus (unchanged) · next → T8a · harness: claude-code/claude-opus-5-5[1m]/subagent
+- 2026-12-10 — T8a done — stevenvitali/claude-beckon-t8a-procstart · PR #10 · base main (forked from stevenvitali/claude-beckon-t8-focus@e60b721) · procStart returns the UTC reading unless impossible (local only if possible, else zero; nearness never chooses); the engine never adopts or re-keys to a start the live pid contradicts (lookup + Observe; sessionId-matched reading applies its status only; dead pid adopts as before); `registry_start_mismatch` (state.json, additive, once per (dir,pid,start) per run); ADR-019 amends ADR-011 · **Verify:** go test -race ./... green; (a)(b)(c) fail on base (replay: 4 crashes + 4 banners), (d)(e) guards; 8/8 mutations; fresh-context review 0 blockers (budget 469→400 fixed, pin commit reordered); live on the operator install (scripted reinstall t8a-c3517d1 + kickstart 07:32:13Z): 35.8 min, 21/21 starts == `TZ=UTC ps -o lstart` at all 36 checks incl. bg-spare pid 6659, 0 new crash, 0 new banner, counter 0; leftover wrong-key ended error session + beckon.97a4d4a6fdff kept (restored), not removed · **Deferrals:** none opened, none closed · **Deviations:** none (size 400 = budget) · external: PR #10 merged by SteveVitali 2026-12-10T07:44:17Z at c3517d1 (4b783d0) before 051e034 and this closeout, which reach main through the next PR · OPEN FINDINGS +1 (focus attach for an ended error bg session → T9) · chainTip → stevenvitali/claude-beckon-t8a-procstart · next → GATE-G1 (orchestrator re-checks; not passed here) · ci: pass #10@c3517d1 (test (macos-latest) 48496719893; windows-build 48496719893; test (ubuntu-latest) 48496719893; lint 48496719893); attempt 1 TestHookGate load flake, one re-run · layer: live-executed · harness: claude-code/claude-opus-5-5[1m]/subagent
