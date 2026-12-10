@@ -1,7 +1,9 @@
 package notify
 
 import (
+	"context"
 	"os"
+	"os/exec"
 	"reflect"
 	"slices"
 	"sync"
@@ -129,6 +131,7 @@ func TestNotifySendSessionBus(t *testing.T) {
 	if !n.Actions() {
 		t.Fatalf("notify-send %q has no actions; CI's libnotify is ≥ 0.7.10", n.Version())
 	}
+	diagnose(t, path)
 	if err := n.Post(Banner{Key: keyA, Title: "beckon", Subtitle: "Finished · 1m", Body: "a & b"}); err != nil {
 		t.Fatal(err)
 	}
@@ -165,4 +168,18 @@ func TestNotifySendSessionBus(t *testing.T) {
 	if last := ns[len(ns)-1]; last[0] != AppName || last[1] != id {
 		t.Errorf("notify-send's replaces_id %v, want the daemon's %d", last[1], id)
 	}
+}
+
+// diagnose logs what GLib's own client sees of the stand-in server, and
+// notify-send's debug output, for a CI failure.
+func diagnose(t *testing.T, notifySend string) {
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	out, err := exec.CommandContext(ctx, "gdbus", "call", "--session", "--dest", NotifyName, "--object-path", notifyPath,
+		"--method", notifyIface+".GetCapabilities").CombinedOutput()
+	t.Logf("gdbus GetCapabilities: %s %v", out, err)
+	cmd := exec.CommandContext(ctx, notifySend, "--action=default=x", "-t", "1", "diag")
+	cmd.Env = append(os.Environ(), "G_MESSAGES_DEBUG=all")
+	out, err = cmd.CombinedOutput()
+	t.Logf("notify-send debug: %s %v", out, err)
 }
