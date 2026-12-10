@@ -72,6 +72,8 @@ func TestListSessionsFailures(t *testing.T) {
 	}
 	a := New(WithHome(t.TempDir()))
 	t.Setenv("PATH", t.TempDir())
+	defer func(old []string) { systemClaudes = old }(systemClaudes)
+	systemClaudes = nil
 	if _, err := a.ListSessions(context.Background(), "/d"); !errors.As(err, &pe) {
 		t.Errorf("no claude: %v", err)
 	}

@@ -100,8 +100,8 @@ func (a *Adapter) ListSessions(ctx context.Context, dir string) ([]agent.Observa
 }
 
 // claudeBinary is the configured claude, else the one on PATH, else
-// ~/.local/bin/claude (the native installer's place; a LaunchAgent's PATH is
-// short).
+// ~/.local/bin/claude (the native installer's place), Homebrew's or
+// /usr/local's: a LaunchAgent's or a banner click's PATH is short.
 func (a *Adapter) claudeBinary() (string, error) {
 	if a.claude != "" {
 		return a.claude, nil
@@ -109,14 +109,20 @@ func (a *Adapter) claudeBinary() (string, error) {
 	if p, err := exec.LookPath("claude"); err == nil {
 		return p, nil
 	}
+	var cands []string
 	if home := a.homeDir(); home != "" {
-		p := filepath.Join(home, ".local", "bin", "claude")
+		cands = append(cands, filepath.Join(home, ".local", "bin", "claude"))
+	}
+	for _, p := range append(cands, systemClaudes...) {
 		if fi, err := os.Stat(p); err == nil && !fi.IsDir() {
 			return p, nil
 		}
 	}
-	return "", errors.New("claude not found on PATH or in ~/.local/bin")
+	return "", errors.New("claude not found on PATH, in ~/.local/bin, /opt/homebrew/bin or /usr/local/bin")
 }
+
+// systemClaudes are Homebrew's and /usr/local's claude (a variable for tests).
+var systemClaudes = []string{"/opt/homebrew/bin/claude", "/usr/local/bin/claude"}
 
 func withoutEnv(env []string, key string) []string {
 	out := env[:0:0]
