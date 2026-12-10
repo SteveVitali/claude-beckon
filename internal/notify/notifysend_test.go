@@ -1,12 +1,14 @@
 package notify
 
 import (
+	"os"
 	"path/filepath"
 	"reflect"
 	"slices"
 	"strings"
 	"testing"
 
+	"github.com/SteveVitali/claude-beckon/internal/doctor"
 	"github.com/SteveVitali/claude-beckon/internal/shim"
 )
 
@@ -117,5 +119,58 @@ func TestNotifySendOldAndFailing(t *testing.T) {
 	}
 	if v := (&NotifySend{Path: "/nonexistent/notify-send"}).Version(); v != "" {
 		t.Errorf("version of a missing notify-send: %q", v)
+	}
+}
+
+// AppArmor's notify-send profile (enforced by Ubuntu 26.04) lets it call only
+// GetServerInformation and Notify: it cannot see the server's actions, so a
+// confined notify-send posts plainly and doctor says why, with the local
+// override that lifts it.
+func TestNotifySendConfined(t *testing.T) {
+	s := newNotifySendShim(t, "notify-send 0.8.8\n")
+	root := t.TempDir()
+	write := func(rel, text string) {
+		os.MkdirAll(filepath.Dir(filepath.Join(root, rel)), 0o755)
+		os.WriteFile(filepath.Join(root, rel), []byte(text), 0o644)
+	}
+	confine := func() {
+		write("sys/module/apparmor/parameters/enabled", "Y\n")
+		write("etc/apparmor.d/notify-send", "profile notify-send "+s.Path+" {\n  dbus (send)\n    bus=session\n"+
+			"    member={GetServerInformation,Notify},\n}\n")
+		os.Remove(filepath.Join(root, "etc/apparmor.d/local/notify-send"))
+	}
+	confine()
+	var got clicks
+	n := &NotifySend{Path: s.Path, OnClick: got.on, AppArmor: root}
+	if !n.Confined() || n.Actions() || n.Check() != ProblemConfinedNotifySend {
+		t.Errorf("confined: %v, actions %v, Check %q", n.Confined(), n.Actions(), n.Check())
+	}
+	if err := n.Post(Banner{Key: keyA, Title: "t", Subtitle: "s"}); err != nil {
+		t.Fatal(err)
+	}
+	if a := s.CallsOf(firstNotifySendArg); len(a) != 1 || slices.Contains(a[0], "--wait") {
+		t.Errorf("a confined notify-send was asked for an action: %q", a)
+	}
+	ls := LinuxStep{Adapter: "notify-send", NotifySend: s.Path, AppArmor: root}
+	if fs := ls.Check(); fs[0].Status != doctor.Warn || !strings.Contains(fs[0].Evidence, "/etc/apparmor.d/local/notify-send") {
+		t.Errorf("doctor: %+v", fs)
+	}
+	for name, setup := range map[string]func(){
+		"a local override allows GetCapabilities": func() {
+			write("etc/apparmor.d/local/notify-send", "dbus (send) bus=session member=GetCapabilities,\n")
+		},
+		"the profile attaches to another path": func() {
+			write("etc/apparmor.d/notify-send", "profile notify-send /usr/bin/notify-send {\n}\n")
+		},
+		"AppArmor is off": func() { write("sys/module/apparmor/parameters/enabled", "N\n") },
+	} {
+		confine()
+		setup()
+		if n := (&NotifySend{Path: s.Path, AppArmor: root}); n.Confined() || !n.Actions() {
+			t.Errorf("%s: confined", name)
+		}
+	}
+	if (&NotifySend{Path: s.Path}).Confined() {
+		t.Error("AppArmor not looked for, yet confined")
 	}
 }

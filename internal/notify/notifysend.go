@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"errors"
 	"fmt"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"regexp"
@@ -56,6 +57,9 @@ type NotifySend struct {
 	// server's (LiveIDs). notify-send prints its own id only when it exits,
 	// so its banners are not added to it.
 	IDFile, Bus string
+	// AppArmor is the root under which an AppArmor profile confining
+	// notify-send is looked for ("/" in production; "" does not look).
+	AppArmor string
 
 	once    sync.Once
 	version string
@@ -77,8 +81,33 @@ func (n *NotifySend) Version() string {
 	return n.version
 }
 
-// Actions reports whether this notify-send has actions (REQ-C-10).
-func (n *NotifySend) Actions() bool { return doctor.VersionAtLeast(n.Version(), NotifySendActions) }
+// Actions reports whether this notify-send has actions (REQ-C-10): libnotify
+// 0.7.10 or later, and not confined away from them (Confined).
+func (n *NotifySend) Actions() bool {
+	return doctor.VersionAtLeast(n.Version(), NotifySendActions) && !n.Confined()
+}
+
+// Confined reports an enforced AppArmor profile for this notify-send that does
+// not let it call GetCapabilities: AppArmor's own profile (shipped enforcing
+// by Ubuntu 26.04) allows only GetServerInformation and Notify, so
+// notify-send sees no actions, shows the banner plainly and exits 1. A local
+// override (/etc/apparmor.d/local/notify-send) that allows GetCapabilities
+// counts as not confined.
+func (n *NotifySend) Confined() bool {
+	if n.AppArmor == "" || n.Path == "" {
+		return false
+	}
+	if on, err := os.ReadFile(filepath.Join(n.AppArmor, "sys/module/apparmor/parameters/enabled")); err != nil ||
+		strings.TrimSpace(string(on)) != "Y" {
+		return false
+	}
+	profile, err := os.ReadFile(filepath.Join(n.AppArmor, "etc/apparmor.d/notify-send"))
+	if err != nil || !strings.Contains(string(profile), " "+n.Path+" ") {
+		return false // no profile, or it attaches to another path
+	}
+	local, _ := os.ReadFile(filepath.Join(n.AppArmor, "etc/apparmor.d/local/notify-send"))
+	return !strings.Contains(string(profile)+string(local), "GetCapabilities")
+}
 
 // Args is the argv of a post: options, then `--` and the summary and body
 // as data (REQ-AR-12). Markup is escaped: most servers read body markup.
@@ -182,7 +211,11 @@ func (n *NotifySend) List() ([]Listed, error) { return nil, nil }
 
 // Check reports a notify-send without actions when a click is wanted.
 func (n *NotifySend) Check() string {
-	if n.OnClick != nil && !n.Actions() {
+	switch {
+	case n.OnClick == nil:
+	case n.Confined():
+		return ProblemConfinedNotifySend
+	case !n.Actions():
 		return ProblemOldNotifySend
 	}
 	return ""

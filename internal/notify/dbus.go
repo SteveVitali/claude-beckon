@@ -35,7 +35,10 @@ const (
 const (
 	ProblemNoActions = "the notification server does not support actions, so clicking a banner cannot bring you " +
 		"to its session"
-	ProblemOldNotifySend = "notify-send is older than libnotify 0.7.10, so its banners have no click action"
+	ProblemOldNotifySend      = "notify-send is older than libnotify 0.7.10, so its banners have no click action"
+	ProblemConfinedNotifySend = "notify-send is confined by AppArmor (/etc/apparmor.d/notify-send) to " +
+		"GetServerInformation and Notify, so it cannot see the server's actions and its banners have no click " +
+		"action"
 )
 
 // DBus is Linux's delivery adapter (REQ-C-9): org.freedesktop.Notifications

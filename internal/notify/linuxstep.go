@@ -21,6 +21,8 @@ type LinuxStep struct {
 	Bus        string
 	NotifySend string
 	IDFile     string
+	// AppArmor is NotifySend.AppArmor: "/" in production.
+	AppArmor string
 }
 
 var _ doctor.Step = LinuxStep{}
@@ -81,11 +83,17 @@ func (s LinuxStep) Check() []doctor.Finding {
 		return doctor.Finding{Check: "notifier" + check, Status: st, Evidence: ev}
 	}
 	var out []doctor.Finding
-	ns := &NotifySend{Path: s.NotifySend}
+	ns := &NotifySend{Path: s.NotifySend, AppArmor: s.AppArmor}
 	nsFinding := func(check string, missing doctor.Status, missingText string) doctor.Finding {
 		switch v := ns.Version(); {
 		case s.NotifySend == "":
 			return f(check, missing, missingText)
+		case ns.Confined():
+			return f(check, doctor.Warn, "notify-send "+orNone(v)+" at "+s.NotifySend+": "+ProblemConfinedNotifySend+
+				"; to allow it, add to /etc/apparmor.d/local/notify-send: dbus (send) bus=session "+
+				"path=/org/freedesktop/Notifications interface=org.freedesktop.Notifications member=GetCapabilities, "+
+				"and dbus (receive) bus=session path=/org/freedesktop/Notifications "+
+				"interface=org.freedesktop.Notifications member={ActionInvoked,NotificationClosed},")
 		case !ns.Actions():
 			return f(check, doctor.Warn, "notify-send "+orNone(v)+" at "+s.NotifySend+": "+ProblemOldNotifySend+
 				" (libnotify 0.7.10 or later has them)")

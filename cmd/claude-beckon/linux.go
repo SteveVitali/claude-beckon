@@ -25,8 +25,10 @@ import (
 // linuxTools are the programs beckon runs on Linux. Only osGlobals sets
 // them, so no test posts a real banner or drives a real terminal.
 type linuxTools struct {
-	// notifySend are where notify-send is looked for.
+	// notifySend are where notify-send is looked for; apparmor is the root
+	// its AppArmor profile is read under ("/"; "" in tests: not read).
 	notifySend []string
+	apparmor   string
 	// apps locate the focus adapters' programs (tmux, wezterm, kitten).
 	apps focus.Apps
 	// cgroup is this process's cgroup file, which names the systemd unit
@@ -35,7 +37,8 @@ type linuxTools struct {
 }
 
 func osLinuxTools(home string) *linuxTools {
-	return &linuxTools{notifySend: notify.NotifySendSearch, apps: focus.LinuxApps(home), cgroup: "/proc/self/cgroup"}
+	return &linuxTools{notifySend: notify.NotifySendSearch, apparmor: "/", apps: focus.LinuxApps(home),
+		cgroup: "/proc/self/cgroup"}
 }
 
 // systemctlPaths are where systemctl is looked for: it is run by absolute
@@ -60,7 +63,7 @@ func (g *globals) lookup(k string) (string, bool) { return paths.Lookup(g.env, k
 // daemon and notify --test give it theirs.
 func (g *globals) linuxDelivery(cfg config.Config) notify.Notifier {
 	if cfg.Notifier.Linux == "notify-send" {
-		return &notify.NotifySend{Path: notify.DiscoverNotifySend(g.linux.notifySend)}
+		return &notify.NotifySend{Path: notify.DiscoverNotifySend(g.linux.notifySend), AppArmor: g.linux.apparmor}
 	}
 	return &notify.DBus{Addr: notify.SessionBus(g.lookup)}
 }
@@ -100,8 +103,9 @@ func (g *globals) degradedDelivery(cfg config.Config, exe string) notify.Notifie
 	if cfg.NoNotify || g.linux == nil {
 		return notify.None{}
 	}
-	return &notify.NotifySend{Path: notify.DiscoverNotifySend(g.linux.notifySend), OnClick: g.clickFocus(exe),
-		IDFile: notify.IDFilePath(paths.StateDir(g.env, g.home)), Bus: notify.SessionBus(g.lookup)}
+	return &notify.NotifySend{Path: notify.DiscoverNotifySend(g.linux.notifySend), AppArmor: g.linux.apparmor,
+		OnClick: g.clickFocus(exe),
+		IDFile:  notify.IDFilePath(paths.StateDir(g.env, g.home)), Bus: notify.SessionBus(g.lookup)}
 }
 
 // linuxNotifierStep is the notifier's init/uninstall/doctor step on Linux.
@@ -109,7 +113,7 @@ func (g *globals) linuxNotifierStep(cfg config.Config) doctor.Step {
 	s := notify.LinuxStep{Adapter: cfg.Notifier.Linux, Bus: notify.SessionBus(g.lookup),
 		IDFile: notify.IDFilePath(paths.StateDir(g.env, g.home))}
 	if g.linux != nil {
-		s.NotifySend = notify.DiscoverNotifySend(g.linux.notifySend)
+		s.NotifySend, s.AppArmor = notify.DiscoverNotifySend(g.linux.notifySend), g.linux.apparmor
 	}
 	return s
 }

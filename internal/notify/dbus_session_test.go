@@ -1,9 +1,8 @@
 package notify
 
 import (
-	"context"
 	"os"
-	"os/exec"
+	"path/filepath"
 	"reflect"
 	"slices"
 	"sync"
@@ -126,12 +125,37 @@ func TestNotifySendSessionBus(t *testing.T) {
 	defer func(w time.Duration) { NotifySendWait = w }(NotifySendWait)
 	NotifySendWait = 20 * time.Second
 	var got clicks
-	n := &NotifySend{Path: path, OnClick: got.on}
-	t.Logf("notify-send %s at %s", n.Version(), path)
-	if !n.Actions() {
-		t.Fatalf("notify-send %q has no actions; CI's libnotify is ≥ 0.7.10", n.Version())
+	// the installed notify-send as the system confines it: Ubuntu 26.04
+	// enforces AppArmor's profile, which denies GetCapabilities, so it can
+	// only post plainly — Confined says so, and the post is still shown
+	sys := &NotifySend{Path: path, OnClick: got.on, AppArmor: "/"}
+	t.Logf("notify-send %s at %s, AppArmor-confined %v", sys.Version(), path, sys.Confined())
+	if sys.Confined() {
+		if sys.Actions() || sys.Check() != ProblemConfinedNotifySend {
+			t.Errorf("confined notify-send: actions %v, Check %q", sys.Actions(), sys.Check())
+		}
+		if err := sys.Post(Banner{Key: keyA, Title: "beckon", Subtitle: "plain"}); err != nil {
+			t.Fatal(err)
+		}
+		eventually(t, "the confined notify-send's Notify", func() bool { return len(srv.notifies()) == 1 })
+		if a := srv.notifies()[0][5].([]any); len(a) != 0 {
+			t.Errorf("confined notify-send's actions: %v", a)
+		}
+		// the same libnotify, unconfined (the profile attaches by path):
+		// the action path below
+		path = filepath.Join(t.TempDir(), "notify-send")
+		b, err := os.ReadFile(sys.Path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, b, 0o755); err != nil {
+			t.Fatal(err)
+		}
 	}
-	diagnose(t, path)
+	n := &NotifySend{Path: path, OnClick: got.on, AppArmor: "/"}
+	if !n.Actions() {
+		t.Fatalf("notify-send %q at %s has no actions; CI's libnotify is ≥ 0.7.10", n.Version(), path)
+	}
 	base := len(srv.notifies())
 	if err := n.Post(Banner{Key: keyA, Title: "beckon", Subtitle: "Finished · 1m", Body: "a & b"}); err != nil {
 		t.Fatal(err)
@@ -169,18 +193,4 @@ func TestNotifySendSessionBus(t *testing.T) {
 	if last := ns[len(ns)-1]; last[0] != AppName || last[1] != id {
 		t.Errorf("notify-send's replaces_id %v, want the daemon's %d", last[1], id)
 	}
-}
-
-// diagnose logs what GLib's own client sees of the stand-in server, and
-// notify-send's debug output, for a CI failure.
-func diagnose(t *testing.T, notifySend string) {
-	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
-	defer cancel()
-	out, err := exec.CommandContext(ctx, "gdbus", "call", "--session", "--dest", NotifyName, "--object-path", notifyPath,
-		"--method", notifyIface+".GetCapabilities").CombinedOutput()
-	t.Logf("gdbus GetCapabilities: %s %v", out, err)
-	cmd := exec.CommandContext(ctx, notifySend, "--action=default=x", "-t", "1", "diag")
-	cmd.Env = append(os.Environ(), "G_MESSAGES_DEBUG=all", "G_DBUS_DEBUG=message")
-	out, err = cmd.CombinedOutput()
-	t.Logf("notify-send debug: %s %v", out, err)
 }
