@@ -5,10 +5,12 @@ useDefault = true
 [[allowlists]]
 # generic-api-key flags beckon's banner keys (`beckon.` + 12 hex: a hash of a session key, ADR-014), which are
 # not credentials: the test constant in terminalnotifier_test.go and a decision record quoted in the GATE-G1
-# evidence. Triaged in docs/build/runs/T8b.md.
+# evidence. Triaged in docs/build/runs/T8b.md. T12 adds the Linux adapters' test constants (dbus_test.go and the
+# init/uninstall round trip), triaged in docs/build/runs/T12.md.
 description = "beckon banner keys are not secrets"
 targetRules = ["generic-api-key"]
 condition = "AND"
-paths = ['''^internal/notify/terminalnotifier_test\.go$''', '''^docs/build/reports/GATE-G1-live-evidence\.md$''']
+paths = ['''^internal/notify/terminalnotifier_test\.go$''', '''^docs/build/reports/GATE-G1-live-evidence\.md$''',
+  '''^internal/notify/dbus_test\.go$''', '''^cmd/claude-beckon/roundtrip_test\.go$''']
 regexTarget = "secret"
 regexes = ['''^beckon\.[0-9a-f]{12}$''']
