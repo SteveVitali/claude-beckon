@@ -1,0 +1,59 @@
+name: post-release smoke
+
+# The spec §16 M7 exit criterion on clean accounts (ADR-026): a GitHub-hosted runner installs the published
+# formula, `brew install SteveVitali/tap/claude-beckon` → `brew services start claude-beckon` → `doctor`
+# (scripts/brew-smoke.sh). Started by hand after a release; it changes nothing outside the runner.
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'the version the tap should install, e.g. 1.0.0'
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    strategy:
+      fail-fast: false
+      matrix:
+        # macos-latest is Apple silicon; macos-15-intel installs the darwin/amd64 archive (REQ-PL-1). A Linux
+        # runner has no desktop notification server: doctor's `notifier` FAIL is the one allowed there.
+        include:
+          - os: macos-latest
+            name: macOS arm64
+            args: --init-after --doctor-must-pass
+          - os: macos-15-intel
+            name: macOS amd64
+            args: --init-after --doctor-must-pass
+          - os: ubuntu-latest
+            name: Linux, brew services
+            args: --doctor-must-pass --allow-fail notifier
+          - os: ubuntu-latest
+            name: Linux, init first
+            args: --init-first --doctor-must-pass --allow-fail notifier
+    name: smoke (${{ matrix.name }})
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: A systemd user manager (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo loginctl enable-linger "$(id -un)"
+          echo "XDG_RUNTIME_DIR=/run/user/$(id -u)" >> "$GITHUB_ENV"
+          for _ in 1 2 3 4 5 6 7 8 9 10; do [ -S "/run/user/$(id -u)/bus" ] && break; sleep 1; done
+          echo "/home/linuxbrew/.linuxbrew/bin" >> "$GITHUB_PATH"
+      - name: brew install SteveVitali/tap/claude-beckon → brew services start → doctor
+        env:
+          SMOKE_OUT: ${{ runner.temp }}/smoke-out
+          VERSION: ${{ inputs.version }}
+          ARGS: ${{ matrix.args }}
+        # ARGS is a fixed matrix value; split on purpose. VERSION is passed as one argument.
+        run: scripts/brew-smoke.sh --expect-version "$VERSION" $ARGS
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: smoke-${{ strategy.job-index }}
+          retention-days: 30
+          path: ${{ runner.temp }}/smoke-out/

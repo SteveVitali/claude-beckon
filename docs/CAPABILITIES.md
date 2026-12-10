@@ -75,3 +75,15 @@ or activates a window (X11/Wayland window raising is a non-goal); every other ca
 | kitty | `KITTY_WINDOW_ID`, `KITTY_LISTEN_ON` (unix socket) | `kitten @ --to <socket> focus-window --match id:N` (kitty itself may raise its OS window) | window | engineered: `TestFocusLinuxAdapters` |
 | any other terminal, a background or exited session | — | nothing | none | engineered: `TestFocusLinuxNone` |
 | D-Bus notification server (GNOME Shell and others) | — | `Notify` with `replaces_id` per session, `default` action → `focus --banner <key>` | — | engineered against dbus-daemon + a stand-in server on Linux CI (`TestDBusSessionBus`, `TestNotifySendSessionBus` with the real libnotify); GNOME Shell itself: D-T12-1 |
+
+## v1.0.0 scope check (REQ-PR-9)
+
+Added by T13, 2026-12-10T17:14:25Z (`date -u`). REQ-PR-9 asks for the matrix filled for the operator's terminals: iTerm2 (3.6.5),
+Terminal.app, Zed and background sessions are **verified** above, live-executed. Every other adapter ships as
+built and stays documented-only here and in the README's "Platforms and terminals" table until its row in
+`docs/tickets/DEFERRALS.md` is done: D-T8-3 (iTerm2 ≥ 3.7), D-T10-1…D-T10-7 (Ghostty, tmux, WezTerm, kitty,
+VS Code, Cursor, Warp), D-T10-8 (a click after sleep or a restart), D-T10-9 (a claude-as profile's background
+session), D-T11-1 (the menubar inside SwiftBar or xbar), D-T11-2 (`watch` over SSH),
+D-T9-4 (presence with the operator at the screen; was D-T9-2) and, on Linux, D-T12-3 (the GNOME check; was
+D-T12-1, which the rows above still name). Not supported in v1.0.0 (the application is activated
+instead): an attach tab when the main terminal is Ghostty, WezTerm or kitty (D-T10-10).

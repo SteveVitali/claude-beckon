@@ -1,0 +1,60 @@
+# Changelog
+
+All notable changes to this project are documented here. The format follows
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/), with two extra sections for the first release — what
+was verified on real machines and what is known not to be — and the project follows
+[Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [1.0.0] — 2026-12-10
+
+First release.
+
+### Added
+
+- **The hook** (`claude-beckon hook`, run by Claude Code): spools each event in a few milliseconds — synchronous,
+  a 50 ms deadline, always exit 0, no output — so a session is never slowed or broken by it.
+- **The daemon** (`daemon run`): the single writer behind beckon. It folds hook events, Claude Code's session
+  registry and `claude agents --json` into one state per live session — working, blocked, background, done, idle,
+  error, exited — that knows about background shells, subagents and background tasks; replays the spool after a
+  restart; reloads the configuration on change; and survives sleep and wake.
+- **Notifications** through terminal-notifier on macOS (osascript as a fallback) and D-Bus on Linux (notify-send as
+  a fallback): needs input (after a 2 s grace, with escalations), finished, failed and crashed; one banner per
+  session, replaced in place; a digest when several need you at once; mute, unmute and snooze; held back while you
+  are looking at that pane. Banner text comes from local data only.
+- **Click-to-focus** (`focus`): the iTerm2 pane, the Terminal.app tab, the Ghostty, tmux, WezTerm or kitty pane, the
+  Zed, VS Code or Cursor window, and a reusable attach tab for background sessions; the application where a pane
+  cannot be reached.
+- **Status views:** `status` (with `--json`, `--all`, `--line` for a claude-readout segment, `--ascii`), `watch` (a
+  live full-screen view with keys to focus, attach, mute and snooze) and a SwiftBar/xbar menubar plugin.
+- **`init` / `uninstall` / `doctor`:** hooks in every Claude Code config dir (claude-as profiles included), backed
+  up once; the daemon as a LaunchAgent or a systemd user unit; the notifier's LaunchServices registration; a
+  `doctor` report with evidence per check and `--fix` for the safe remedies.
+- **Distribution:** archives for macOS and Linux (amd64, arm64) with checksums, the Homebrew formula with a
+  `brew services` service, a checksum-verifying `install.sh`, and a `SKILL.md` for driving beckon from Claude
+  Code.
+
+### Verified
+
+- On macOS 14.4 (Apple silicon) with real Claude Code sessions: banners within 3 s of a finished turn or a
+  permission request; a press on the real banner landing on the exact iTerm2 3.6 pane (0.24 s) and Terminal.app
+  tab (0.34–0.51 s), and on an attach tab for a background session (opened, then reused); `focus` raising the Zed
+  window that has the session's project; the LaunchAgent starting the daemon at load and restarting it after a
+  kill; sessions on claude-as profiles.
+- On every change in CI: macOS and Linux test suites (golden traces of real hook sessions, policy, adapter shims,
+  a fake `claude` through the real hook into a real daemon), the hook's latency gate, a no-network test, the D-Bus
+  adapter and notify-send against a real session bus, a Windows build, and a release rehearsal that installs the
+  snapshot's formula with `brew` on macOS and Linux runners.
+
+### Known limitations
+
+- **Documented only** — built and tested against stand-ins, not yet run on a real machine: focus in iTerm2 3.7
+  (`it2`), Ghostty, tmux, WezTerm, kitty, VS Code, Cursor and Warp; a click after sleep or a restart; a claude-as
+  profile's background session; the menubar plugin inside SwiftBar or xbar; presence with someone at the screen.
+  `docs/CAPABILITIES.md` lists each with what is owed.
+- **Linux is tier-2:** CI-tested; the per-release check on a GNOME desktop is still owed for 1.0.0. On Ubuntu
+  26.04, AppArmor keeps banners posted while the daemon is down from being clickable unless the override `doctor`
+  prints is added.
+- **On Linux, `init` cannot see Homebrew's systemd unit:** run the daemon through one of them (README).
+- **Windows:** built, not published; `status` only.
+
+[1.0.0]: https://github.com/SteveVitali/claude-beckon/releases/tag/v1.0.0

@@ -126,3 +126,85 @@ jobs:
           ./gitleaks git --redact --no-banner --config "$GITHUB_WORKSPACE/.gitleaks.toml" "$GITHUB_WORKSPACE"
       - name: privacy-check self-test
         run: bash tools/privacy-check.sh --self-test
+
+  # REQ-TS-8 / ADR-026: the release rehearsal. shellcheck, then a GoReleaser snapshot (it publishes nothing)
+  # checked by scripts/release-check.sh: archives, checksums, version stamping, the formula, and install.sh
+  # installing the snapshot's own archive (and refusing a tampered one).
+  release-rehearsal:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          check-latest: true
+      - name: shellcheck
+        run: |
+          shellcheck --version | head -n 2
+          shellcheck install.sh scripts/*.sh
+      - uses: goreleaser/goreleaser-action@v6
+        with:
+          version: v2.17.1
+          install-only: true
+      - name: Snapshot release + checks
+        run: scripts/release-check.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: snapshot-dist
+          retention-days: 7
+          path: |
+            dist/*.tar.gz
+            dist/checksums.txt
+            dist/metadata.json
+            dist/homebrew/
+
+  # The spec §16 M7 exit criterion, rehearsed on clean runners before a tag exists (ADR-026): the snapshot's
+  # formula from a local tap, `brew install` → `brew services start` → `doctor` (scripts/brew-smoke.sh); the
+  # daemon must run exactly once, under the expected service, and doctor must not FAIL. macOS then runs `init`,
+  # which must defer to Homebrew's service (REQ-F-9). Linux runs it twice: Homebrew's service alone, and `init`
+  # first (README's one-daemon warning, D-T12-2). A Linux runner has no desktop notification server, so doctor's
+  # `notifier` FAIL is the one allowed there. The published formula gets the same check from smoke.yml.
+  brew-rehearsal:
+    needs: release-rehearsal
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-latest
+            name: macOS
+            args: --init-after --doctor-must-pass
+          - os: ubuntu-latest
+            name: Linux, brew services
+            args: --doctor-must-pass --allow-fail notifier
+          - os: ubuntu-latest
+            name: Linux, init first
+            args: --init-first --doctor-must-pass --allow-fail notifier
+    name: brew-rehearsal (${{ matrix.name }})
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: snapshot-dist
+          path: dist
+      - name: A systemd user manager (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo loginctl enable-linger "$(id -un)"
+          echo "XDG_RUNTIME_DIR=/run/user/$(id -u)" >> "$GITHUB_ENV"
+          for _ in 1 2 3 4 5 6 7 8 9 10; do [ -S "/run/user/$(id -u)/bus" ] && break; sleep 1; done
+          echo "/home/linuxbrew/.linuxbrew/bin" >> "$GITHUB_PATH"
+      - name: brew install → brew services start → doctor
+        env:
+          SMOKE_OUT: ${{ runner.temp }}/smoke-out
+          ARGS: ${{ matrix.args }}
+        # ARGS is a fixed matrix value; split on purpose.
+        run: scripts/brew-smoke.sh --local dist $ARGS
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: brew-rehearsal-${{ strategy.job-index }}
+          retention-days: 7
+          path: ${{ runner.temp }}/smoke-out/
