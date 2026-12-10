@@ -6,8 +6,8 @@ import "github.com/spf13/cobra"
 // owns, with its documented flags, so the command tree is final and later
 // tickets fill in RunE without restructuring it. Until then a stub exits 2
 // (REQ-CL-5) — except focus, which always exits 0 (REQ-CL-6). The hook is
-// real (hook.go), and so are init and uninstall (init.go) and status
-// (status.go).
+// real (hook.go), and so are init and uninstall (init.go), status
+// (status.go) and daemon (daemon.go).
 func stubCommands() []*cobra.Command {
 	doctor := stub("doctor", "Check every part of the install and report the evidence")
 	doctor.Flags().Bool("json", false, "emit machine-readable output")
@@ -37,16 +37,8 @@ func stubCommands() []*cobra.Command {
 	menubarInstall.Flags().String("app", "", "swiftbar or xbar (default: the one installed)")
 	menubar.AddCommand(menubarInstall, stub("uninstall", "Remove the plugin"))
 
-	daemon := group("daemon", "Run or control the resident daemon", native)
-	daemon.AddCommand(
-		stub("run", "Run the daemon in the foreground (what the service invokes)"),
-		stub("start", "Start the daemon service"),
-		stub("stop", "Stop the daemon service"),
-		stub("status", "Report whether the daemon is running"),
-	)
-
 	return []*cobra.Command{doctor, watch, focus, mute, unmute, snooze,
-		notify, menubar, daemon}
+		notify, menubar}
 }
 
 type stubOpt func(*cobra.Command)

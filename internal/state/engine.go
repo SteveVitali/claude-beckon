@@ -55,6 +55,53 @@ func New(opt Options) *Engine {
 	return &Engine{opt: opt, sessions: map[string]*Session{}, parked: map[string]map[string]bool{}}
 }
 
+// Restore returns an engine holding sessions as a snapshot recorded them, so a
+// restarted daemon continues from its last durable state instead of from the
+// registry alone (REQ-AR-7, ADR-013). The parked set is rebuilt from the
+// sessions marked parked; the next complete agents listing refreshes it.
+func Restore(opt Options, sessions []Session, health Health) *Engine {
+	e := New(opt)
+	e.Health = health
+	for i := range sessions {
+		s := sessions[i]
+		if s.Key == "" {
+			continue
+		}
+		e.sessions[s.Key] = &s
+		if s.Parked && s.SessionID != "" {
+			e.parkedIn(s.ConfigDir)[s.SessionID] = true
+		}
+	}
+	return e
+}
+
+// SetRegistryPoll applies a reloaded sources.registry_poll (REQ-CF-3).
+func (e *Engine) SetRegistryPoll(d time.Duration) {
+	if d > 0 {
+		e.opt.RegistryPoll = d
+	}
+}
+
+// Due is the earliest time Tick has work: a provisional done's confirmation
+// timeout (REQ-ST-10) or an exited session's drop. ok is false when nothing
+// is pending.
+func (e *Engine) Due() (due time.Time, ok bool) {
+	note := func(t time.Time) {
+		if !ok || t.Before(due) {
+			due, ok = t, true
+		}
+	}
+	for _, s := range e.sessions {
+		switch {
+		case s.State == Done && s.Provisional && s.StopAt != nil && !s.BusyAfterStop:
+			note(s.StopAt.Add(e.opt.RegistryPoll + confirmSlack))
+		case s.State == Exited:
+			note(s.Since.Add(e.opt.ExitedTTL))
+		}
+	}
+	return due, ok
+}
+
 // Sessions returns every session, ordered by key. The values share their
 // nested data with the engine: read them, never write them.
 func (e *Engine) Sessions() []Session {

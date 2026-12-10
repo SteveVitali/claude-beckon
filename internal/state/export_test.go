@@ -28,3 +28,15 @@ func ReplaySnapshots(t *testing.T, dir string) []Snapshot {
 	}
 	return out
 }
+
+// TracesDir is the golden fixtures' directory.
+const TracesDir = tracesDir
+
+// ReplaySteps replays a golden fixture and calls step after every step — each
+// event, and each registry poll with its tick — with the step's changes and
+// the engine, so another package's policy can follow the replay
+// (banners_test.go).
+func ReplaySteps(t *testing.T, dir string, step func(now time.Time, cs []Change, e *Engine)) {
+	t.Helper()
+	replayWith(t, dir, step)
+}

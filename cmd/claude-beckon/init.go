@@ -22,7 +22,9 @@ const initLong = "init installs what beckon needs, one step at a time, each safe
 	"$CLAUDE_CONFIG_DIR, sources.config_dirs / CLAUDE_BECKON_CONFIG_DIRS), resolves each\n" +
 	"one's settings.json to the real file behind any symlink, backs that file up once\n" +
 	"(settings.json.claude-beckon-backup) and adds beckon's hook handlers to it. No other\n" +
-	"key, and no other program's handler, is touched. A second run changes nothing.\n\n" +
+	"key, and no other program's handler, is touched. On macOS it then installs and starts\n" +
+	"the daemon as the LaunchAgent com.claude-beckon.daemon, unless Homebrew's service\n" +
+	"(brew services) already runs it. A second run changes nothing.\n\n" +
 	"--dry-run prints every change and writes nothing; --uninstall (or `uninstall`)\n" +
 	"removes exactly what init added."
 
@@ -48,10 +50,10 @@ func newInitCmds(g *globals) []*cobra.Command {
 	uninstall := &cobra.Command{
 		Use:   "uninstall",
 		Short: "Remove everything init installed (alias of init --uninstall)",
-		Long: "uninstall removes exactly what init installed: beckon's hook handlers in every\n" +
-			"settings.json, and nothing else in them. It leaves beckon's config and state and\n" +
-			"prints the commands that remove them, and it never restores a backup over the\n" +
-			"current file: it prints the cp command instead.",
+		Long: "uninstall removes exactly what init installed: the daemon's LaunchAgent, and\n" +
+			"beckon's hook handlers in every settings.json and nothing else in them. It leaves\n" +
+			"beckon's config and state and prints the commands that remove them, and it never\n" +
+			"restores a backup over the current file: it prints the cp command instead.",
 		Args:        cobra.NoArgs,
 		Annotations: map[string]string{annotNative: "true"},
 		RunE: func(cmd *cobra.Command, _ []string) error {
@@ -71,7 +73,7 @@ func (g *globals) installSteps(cfg config.Config, exe string) []doctor.Step {
 			hooks = append(hooks, h)
 		}
 	}
-	return []doctor.Step{doctor.HooksStep{Agents: hooks, Exe: exe, Home: g.home}}
+	return []doctor.Step{doctor.HooksStep{Agents: hooks, Exe: exe, Home: g.home}, g.service(exe)}
 }
 
 func (g *globals) agentOptions(cfg config.Config, exe string) []claudecode.Option {

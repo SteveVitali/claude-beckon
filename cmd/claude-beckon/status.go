@@ -26,7 +26,8 @@ const statusLong = "status prints one row per live session: its state, what it i
 	"  ● >  working      ◐ ~  background (its shells or agents are still running)\n" +
 	"  ○ .  idle         ∙ -  exited\n\n" +
 	"It reads the daemon's state.json. While the daemon is down it computes the state\n" +
-	"from the spool and the session registry instead, and says so below the table.\n" +
+	"from the spool and the session registry instead, and says so below the table,\n" +
+	"where it also counts the commands (seen, mute, …) waiting for the daemon.\n" +
 	"--line prints the one-line segment for claude-readout, or status.line_when_idle\n" +
 	"when nothing needs you; --json prints the sessions as state.json holds them."
 
@@ -98,7 +99,17 @@ func (g *globals) runStatus(w io.Writer, o statusOpts) error {
 	if v.computed {
 		_, err = fmt.Fprintf(w, "(%s: computed from the spool and the session registry)\n", v.why)
 	}
+	if v.pending > 0 && err == nil {
+		_, err = fmt.Fprintf(w, "(%s waiting for the daemon to apply)\n", plural(v.pending, "command"))
+	}
 	return err
+}
+
+func plural(n int, noun string) string {
+	if n != 1 {
+		noun += "s"
+	}
+	return fmt.Sprintf("%d %s", n, noun)
 }
 
 // view is what the readers show: the daemon's snapshot or, while the daemon
@@ -108,6 +119,8 @@ type view struct {
 	sessions []state.Session
 	computed bool
 	why      string
+	// pending counts the commands the daemon has not applied (REQ-AR-11).
+	pending int
 }
 
 func (g *globals) loadView(cfg config.Config) (view, error) {
@@ -118,7 +131,7 @@ func (g *globals) loadView(cfg config.Config) (view, error) {
 		snap, err := store.Read(store.Path(dir))
 		switch {
 		case err == nil:
-			return view{sessions: snap.Sessions}, nil
+			return view{sessions: snap.Sessions, pending: pending(dir)}, nil
 		case errors.Is(err, store.ErrSchema):
 			return view{}, err // REQ-AR-3: refuse, never guess
 		}
@@ -142,7 +155,13 @@ func (g *globals) loadView(cfg config.Config) (view, error) {
 	if err != nil {
 		return view{}, fmt.Errorf("compute state from the spool: %w", err)
 	}
-	return view{sessions: ss, computed: true, why: why}, nil
+	return view{sessions: ss, computed: true, why: why, pending: pending(dir)}, nil
+}
+
+// pending counts the commands waiting in the spool.
+func pending(stateDir string) int {
+	cs, _ := spool.ListCommands(spool.Dir(stateDir))
+	return len(cs)
 }
 
 func (g *globals) clock() time.Time {

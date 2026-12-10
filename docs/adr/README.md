@@ -18,3 +18,6 @@ One row per ADR, numeric order. Regenerate with `build-memory adr-index`
 | [ADR-010](ADR-010-state-vocabulary-engine-and-state-json.md) | The state vocabulary, the engine, and the state.json schema | T4 | Accepted |
 | [ADR-011](ADR-011-session-sources-registry-and-agents.md) | Session sources — the registry poller, `claude agents --json`, and the seam additions | T4 | Accepted |
 | [ADR-012](ADR-012-status-surfaces-legend-json-and-daemon-down-fallback.md) | Status surfaces — legend, phrases, `--json` shape and the daemon-down fallback | T5 | Accepted |
+| [ADR-013](ADR-013-daemon-loop-durability-and-command-channel.md) | The daemon loop — durability, the start sequence, timers and the command channel | T6 | Accepted |
+| [ADR-014](ADR-014-policy-engine-notifier-interface-and-banner-schema.md) | The policy engine, the notifier interface and the banner key + click schema | T6 | Accepted |
+| [ADR-015](ADR-015-daemon-service-launchd-labels-and-lock.md) | The daemon service — launchd labels, the LaunchAgent, and the single-instance lock | T6 | Accepted |

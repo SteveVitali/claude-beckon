@@ -175,6 +175,13 @@ func at(t0 time.Time, dt float64) time.Time {
 // record without one.
 func replay(t *testing.T, dir string) replayed {
 	t.Helper()
+	return replayWith(t, dir, nil)
+}
+
+// replayWith is replay with onStep called after every step — each event, and
+// each poll with its tick — with that step's changes and the engine.
+func replayWith(t *testing.T, dir string, onStep func(now time.Time, cs []Change, e *Engine)) replayed {
+	t.Helper()
 	home := t.TempDir()
 	spoolDir := filepath.Join(t.TempDir(), "spool")
 
@@ -340,6 +347,9 @@ func replay(t *testing.T, dir string) replayed {
 				t.Fatal(err)
 			}
 			record(cs)
+			if onStep != nil {
+				onStep(now, cs, e)
+			}
 			continue
 		}
 		// A poll: the registry file holds the latest reading by now.
@@ -361,8 +371,13 @@ func replay(t *testing.T, dir string) replayed {
 			}
 			written = latest
 		}
-		record(src.PollRegistry(now))
-		record(e.Tick(now))
+		polled := src.PollRegistry(now)
+		record(polled)
+		ticked := e.Tick(now)
+		record(ticked)
+		if onStep != nil {
+			onStep(now, append(polled, ticked...), e)
+		}
 	}
 	r.engine, r.t0, r.configs = e, t0, configs
 	return r

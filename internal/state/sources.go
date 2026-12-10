@@ -28,6 +28,10 @@ type Sources struct {
 // PollRegistry reads every dir's registry and checks liveness. A dir whose
 // registry cannot be read degrades to hooks only, and is counted.
 func (s *Sources) PollRegistry(now time.Time) []Change {
+	return append(s.observeRegistries(now), s.Engine.CheckLiveness(now)...)
+}
+
+func (s *Sources) observeRegistries(now time.Time) []Change {
 	var out []Change
 	for _, d := range s.Dirs {
 		obs, err := d.Agent.PollSessions(d.Path)
@@ -36,7 +40,7 @@ func (s *Sources) PollRegistry(now time.Time) []Change {
 			out = append(out, s.Engine.Observe(o, now)...)
 		}
 	}
-	return append(out, s.Engine.CheckLiveness(now)...)
+	return out
 }
 
 // Reconcile runs the next dir's `agents --json` (REQ-A-5), when its agent
@@ -62,9 +66,12 @@ func (s *Sources) reconcile(ctx context.Context, l agent.SessionLister, dir stri
 }
 
 // Seed reads every source before any hook event is folded (REQ-A-10): the
-// registries, then every dir's `agents --json`.
+// registries, then every dir's `agents --json`. It does not check liveness:
+// that is the caller's step after replaying the spool (REQ-AR-7), since a
+// session that ended while the daemon was down left its SessionEnd there,
+// and checking first would take that clean exit for a crash.
 func (s *Sources) Seed(ctx context.Context, now time.Time) []Change {
-	out := s.PollRegistry(now)
+	out := s.observeRegistries(now)
 	for _, d := range s.Dirs {
 		if l, ok := d.Agent.(agent.SessionLister); ok {
 			out = append(out, s.reconcile(ctx, l, d.Path, now)...)
