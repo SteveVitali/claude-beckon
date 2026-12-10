@@ -7,6 +7,8 @@
 - **Harness:** claude-code/claude-opus-5-5[1m]/subagent
 - **Skills:** agent-skills 7b8089f (/Users/stevenvitali/agent-skills-extstate-fix)
 - **Started:** 2026-12-10T21:24:30Z
+- **Closed:** 2026-12-10T21:38:09Z
+- **ci:** pass #21@8da756f (brew-rehearsal (macOS) 48652797305; brew-rehearsal (Linux, brew services) 48652797305; brew-rehearsal (Linux, init first) 48652797305; test (macos-latest) 48652797305; test (ubuntu-latest) 48652797305; windows-build 48652797305; lint 48652797305; privacy 48652797305; release-rehearsal 48652797305)
 
 ## Deferrals read
 I read `docs/tickets/DEFERRALS.md` before planning. The OPEN rows are D-GA-1…D-GA-15 (the owed live legs, trigger
@@ -93,6 +95,15 @@ adds no living-record pin (BM-TEST-01).
 - **E4 verification:** `go build ./...`, `go vet ./...` ok. `gofmt -l .` is empty with both the local and the
   go1.23.12 toolchain. `shellcheck install.sh scripts/*.sh` ok. `tools/privacy-check.sh --tree` exit 0.
   `adr-index.sh docs/adr`: no diff.
+- **E5 stack CI reads (`ci-boundary.sh`, BM-CI-01):**
+  - `--ledger docs/build/LEDGER.md --stack --no-wait`, read_at 2026-12-10T21:25:51Z. It resolved the chainTip
+    PR #20@103dfd6 (GATE-ACCEPT records + spec v1.1): pending, with 8 of 9 checks pass or running.
+  - The same read at 2026-12-10T21:34:09Z and `--pr 20 --stack --no-wait` at 2026-12-10T21:37:41Z: #20 is still
+    pending on its single `privacy` check (run 48650878336). All its other 8 checks pass. Not this ticket's to fix
+    or re-run.
+  - `--pr 21 --stack` (bounded wait), read_at 2026-12-10T21:37:31Z: **pass** #21@8da756f, 9/9 checks, run
+    48652797305. The stack walk is #21 alone: its base is `main`, which is not an open PR's head. #21's
+    `privacy` job (gitleaks over the full history, which includes #20's commits) passed.
 - **E4b tests:**
   - `go test -race ./...` passes in all 22 packages. This includes `TestReadmeNamesEveryInstalledArtifact`.
   - I ran the AGENTS.md hook-gate line (`BECKON_HOOK_GATE=1 …`) to check it works as written. The first run
