@@ -1,5 +1,5 @@
 # GATE-ACCEPT readout
-Status: PENDING
+Status: PASSED
 
 > An operator or authorized human record supplies the decision; an agent must not sign or assume silence is
 > approval.
@@ -58,3 +58,16 @@ per-row dispositions are recorded verbatim below at signing.
     CAPSTONE_CLOSURE §6 (under 24 h old).
 - **Gate rule:** it cannot pass while D-CAP.1-1 and D-CAP.1-2 (capstone-scoped) stay OPEN (DEFERRALS rule 4).
 <!-- agent-drafted:end -->
+
+## Signature
+Operator dispositions (verbatim, received 2026-12-10T21:17:22Z via the CLI question tool; one question per list, each naming the rows):
+- (a) the 8 accepted deviations, REQ-AR-2, PO-8, C-10, D-9, UI-2, CL-7, CL-10 and F-9: "Accept all 8 (Recommended)". ACCEPTED.
+- (b) the 17 MET-ENGINEERED owed legs: "Keep owed, due at v1.0.1 (Recommended)". ACCEPTED as scoped-out owed legs, carried by D-GA-1…15 (trigger: before the v1.0.1 tag). The verdicts stay MET-ENGINEERED.
+- (c) waiver request R-1 (REQ-D-17): "Waive for v1 (Recommended)". WAIVED by ADR-032, which quotes these words.
+- D-CAP.1-1 spec amendments: "Approve A-1…A-8 (Recommended)". Applied as spec v1.1 (2b4e437); D-CAP.1-1 DONE (df86719); A-9 not adopted.
+- ADR-030 timing-gate statistic: "Accept (Recommended)". ACCEPTED.
+
+GATE DECISIONS rows: 2026-12-10T21:17:22Z | GATE-ACCEPT (five rows)
+Operator confirmation of agent-drafted text (verbatim, 2026-12-10T21:17:22Z): "Accept all 8 (Recommended)", given to a question that named this readout's sha256 prefix bd394dc8b687. It covers sha256:bd394dc8b687.
+Pre-registered thresholds at 2026-12-10T21:23:33Z: every row in the list for signature is signed or returned (none returned); every waiver names an ADR quoting the operator (ADR-025, ADR-032); no OPEN capstone-scoped DEFERRALS row (D-CAP.1-1 DONE, D-CAP.1-2 superseded by D-GA-15).
+Signed by: the operator. Recorded by claude-code/claude-opus-5-5[1m]/subagent (orchestrator), which does not sign.
