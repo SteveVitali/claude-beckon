@@ -7,7 +7,8 @@
 - **Harness:** claude-code/claude-opus-5-5[1m]/subagent
 - **Skills:** agent-skills 7b8089f (/Users/stevenvitali/agent-skills-extstate-fix)
 - **Started:** 2026-12-10T19:15:11Z
-- **Closed:** —
+- **Closed:** 2026-12-10T19:37:38Z
+- **ci:** pass #18@3e6c879 (brew-rehearsal (macOS) 48629651257; brew-rehearsal (Linux, brew services) 48629651257; brew-rehearsal (Linux, init first) 48629651257; test (macos-latest) 48629651257; test (ubuntu-latest) 48629651257; windows-build 48629651257; privacy 48629651257; lint 48629651257; release-rehearsal 48629651257)
 
 ## Deferrals read
 `docs/tickets/DEFERRALS.md` read in full at 2026-12-10T19:16Z, before any verdict. Its OPEN rows are D-T8-3,
@@ -57,7 +58,7 @@ product code changes, so no product test is added (living-record pins are never 
 - 19:30:29Z: matrix commit `cf4dda4`, pushed 19:30:34Z.
 - 19:30:38Z: first read of `BUILD_INDEX.md` / `runs/` / `pr/`.
 - 19:31–19:33Z: cross-check, 4 re-verdicts (§9 of the analysis).
-- PR opened and CI read: see the Evidence log.
+- 19:33:59Z: PR #18 opened; 19:37:17Z: CI read `pass #18@3e6c879` (9 checks, run 48629651257).
 
 ## Gap table
 | item | required layer | achieved layer | status | evidence |
