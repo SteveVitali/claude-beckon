@@ -129,18 +129,20 @@ func TestRunSpoolsIntoTheStateDir(t *testing.T) {
 // REQ-A-23: a stdin that never closes, a stuck write and a panic all end
 // the run by the deadline, without a panic escaping.
 func TestRunEndsByTheDeadline(t *testing.T) {
-	pr, pw := io.Pipe()
-	t.Cleanup(func() { pw.Close() })
 	stuck := make(chan struct{})
 	t.Cleanup(func() { close(stuck) })
-	with := func(f func(*Input)) Input {
-		in := fakeInput(t, strings.NewReader(`{}`), nil)
-		f(&in)
-		return in
+	with := func(f func(*Input)) func() Input {
+		return func() Input {
+			in := fakeInput(t, strings.NewReader(`{}`), nil)
+			f(&in)
+			return in
+		}
 	}
-	cases := map[string]Input{
+	cases := map[string]func() Input{
 		// Released at cleanup, after the temp dirs are gone, so it must not write.
 		"stdin never closes": with(func(in *Input) {
+			pr, pw := io.Pipe()
+			t.Cleanup(func() { pw.Close() })
 			in.Stdin = pr
 			in.Write = func(string, *spool.Record, int) (string, error) { return "", nil }
 		}),
@@ -156,14 +158,36 @@ func TestRunEndsByTheDeadline(t *testing.T) {
 	if !strictTiming() {
 		budget = time.Second
 	}
+	// Each case gets up to timingAttempts runs and must end inside the budget
+	// once: a scheduler stall only adds time, so the fastest run is the one
+	// that measures Run. No run may pass the ceiling: a stall costs tens of
+	// milliseconds, a Run that waits for its work, even one time in three,
+	// costs far more (CAP.3, OPEN FINDINGS 2026-12-09, ADR-030).
+	ceiling := 20 * budget
 	for name, in := range cases {
-		t0 := time.Now()
-		Run(in, Deadline)
-		if d := time.Since(t0); d > budget {
-			t.Errorf("%s: Run took %v; the budget is %v", name, d, budget)
+		var took []time.Duration
+		for len(took) < timingAttempts {
+			t0 := time.Now()
+			Run(in(), Deadline)
+			took = append(took, time.Since(t0))
+			if d := took[len(took)-1]; d > ceiling {
+				t.Errorf("%s: Run took %v, past the ceiling %v: it waited for its work", name, d, ceiling)
+			}
+			if took[len(took)-1] <= budget {
+				break
+			}
+		}
+		if d := slices.Min(took); d > budget {
+			t.Errorf("%s: Run took %v; the budget is %v", name, took, budget)
+		} else if len(took) > 1 {
+			t.Logf("%s: Run took %v; within the budget %v on run %d", name, took, budget, len(took))
 		}
 	}
 }
+
+// timingAttempts is how many runs (TestRunEndsByTheDeadline) or rounds
+// (TestHookGate) a timing gate may take, its budget unchanged (ADR-030).
+const timingAttempts = 3
 
 type traceLine struct {
 	Env     map[string]string
@@ -200,37 +224,57 @@ func traces(t testing.TB) []traceLine {
 // CI hook-gate step) and only reported elsewhere.
 func TestHookGate(t *testing.T) {
 	corpus := traces(t)
-	state := t.TempDir()
 	const runs = 2000
-	ds := make([]time.Duration, 0, runs)
-	for i := 0; i < runs; i++ {
-		l := corpus[i%len(corpus)]
-		env := map[string]string{paths.EnvStateDir: state}
-		for k, v := range l.Env {
-			env[k] = v
+	// A round is 2000 runs; a busy runner's stall inflates one round's tail,
+	// a slower hook every round's. The gate is the median of timingAttempts
+	// rounds' p99: it passes once two rounds meet the budget and fails once
+	// two miss it (CAP.3, OPEN FINDINGS 2026-12-09, ADR-030). Every round
+	// spools all its events.
+	var p99s []time.Duration
+	met := 0
+	for round := 1; round <= timingAttempts; round++ {
+		state := t.TempDir()
+		ds := make([]time.Duration, 0, runs)
+		for i := 0; i < runs; i++ {
+			l := corpus[i%len(corpus)]
+			env := map[string]string{paths.EnvStateDir: state}
+			for k, v := range l.Env {
+				env[k] = v
+			}
+			delete(env, "CLAUDE_PID") // the trace's pid is gone; look up a live one (the parent)
+			in := Input{
+				Stdin: bytes.NewReader(l.Payload), Env: func(k string) (string, bool) { v, ok := env[k]; return v, ok },
+				Home: state, Agent: claudecode.New(claudecode.WithHome(state)), AgentID: claudecode.ID,
+				PID: 100000 + i, PPID: os.Getpid(), Now: time.Now, Getwd: os.Getwd,
+				Lookup: proc.Lookup, Ancestry: proc.Ancestry, Write: spool.Write,
+			}
+			// Timed whole, not cut at Deadline (TestRunEndsByTheDeadline covers
+			// that): an outlier must count at its real length, and finish.
+			t0 := time.Now()
+			Run(in, time.Minute)
+			ds = append(ds, time.Since(t0))
 		}
-		delete(env, "CLAUDE_PID") // the trace's pid is gone; look up a live one (the parent)
-		in := Input{
-			Stdin: bytes.NewReader(l.Payload), Env: func(k string) (string, bool) { v, ok := env[k]; return v, ok },
-			Home: state, Agent: claudecode.New(claudecode.WithHome(state)), AgentID: claudecode.ID,
-			PID: 100000 + i, PPID: os.Getpid(), Now: time.Now, Getwd: os.Getwd,
-			Lookup: proc.Lookup, Ancestry: proc.Ancestry, Write: spool.Write,
+		if es, _ := spool.List(spool.Dir(state)); len(es) != runs {
+			t.Fatalf("round %d: spooled %d of %d events", round, len(es), runs)
 		}
-		// Timed whole, not cut at Deadline (TestRunEndsByTheDeadline covers
-		// that): an outlier must count at its real length, and finish.
-		t0 := time.Now()
-		Run(in, time.Minute)
-		ds = append(ds, time.Since(t0))
+		sort.Slice(ds, func(i, j int) bool { return ds[i] < ds[j] })
+		p50, p99, max := ds[runs/2], ds[runs*99/100], ds[runs-1]
+		t.Logf("hook gate round %d over %d runs (%d payloads): p50 %v, p99 %v, max %v (strict %v)", round, runs, len(corpus), p50, p99, max, strictTiming())
+		p99s = append(p99s, p99)
+		if !strictTiming() {
+			return
+		}
+		if p99 <= 10*time.Millisecond {
+			met++
+		}
+		if met*2 > timingAttempts {
+			return
+		}
+		if (len(p99s)-met)*2 > timingAttempts {
+			break
+		}
 	}
-	if es, _ := spool.List(spool.Dir(state)); len(es) != runs {
-		t.Fatalf("spooled %d of %d events", len(es), runs)
-	}
-	sort.Slice(ds, func(i, j int) bool { return ds[i] < ds[j] })
-	p50, p99, max := ds[runs/2], ds[runs*99/100], ds[runs-1]
-	t.Logf("hook gate over %d runs (%d payloads): p50 %v, p99 %v, max %v (strict %v)", runs, len(corpus), p50, p99, max, strictTiming())
-	if p99 > 10*time.Millisecond && strictTiming() {
-		t.Errorf("hook in-process p99 %v > 10 ms (REQ-A-24)", p99)
-	}
+	t.Errorf("hook in-process p99 %v: the median of %d rounds is > 10 ms (REQ-A-24)", p99s, timingAttempts)
 }
 
 // REQ-TS-4 fuzzed stdin: whatever arrives, the run spools a well-formed

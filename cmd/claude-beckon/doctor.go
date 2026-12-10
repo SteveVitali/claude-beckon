@@ -169,6 +169,12 @@ func (g *globals) fix(s doctor.Step, fs []doctor.Finding) doctor.Result {
 	if !ok || g.goos != "darwin" && g.goos != "linux" {
 		return r
 	}
+	if g.goos == "linux" && r.Worst() == doctor.Skipped {
+		// another service manager's unit runs the daemon, or ran it last and
+		// is still installed: its Skipped action says how to start it, and
+		// init's unit is not there to start (ADR-027)
+		return r
+	}
 	st := daemon.Inspect(svc.StateDir, g.clock())
 	verb, act := "start", svc.Start
 	switch {

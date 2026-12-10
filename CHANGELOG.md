@@ -5,6 +5,33 @@ All notable changes to this project are documented here. The format follows
 was verified on real machines and what is known not to be — and the project follows
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+Fixes from the capstone closure (CAP.3). Not yet released.
+
+### Fixed
+
+- **Linux, `daemon status`** reports the systemd user unit's state (active with its pid, installed but not active,
+  not installed) instead of "launchd is macOS only".
+- **Linux, `brew services`:** `init`, `doctor` and `daemon stop` now recognise Homebrew's
+  `homebrew.claude-beckon.service` when it runs the daemon.
+  - `init` and `doctor --fix` add no second service beside it, nor beside it when it is installed but stopped.
+  - `doctor` reports it as healthy, warns when both services are present, and advises restarting the service that
+    last ran the daemon (while it is installed) rather than running `init`.
+  - `daemon stop` and doctor's restart name the `brew services` command instead.
+- **macOS, both services loaded:** doctor's failure now names the fix (`brew services stop claude-beckon`).
+- **A banner posted while the daemon was down** is adopted by the returning daemon instead of being posted a second
+  time. terminal-notifier lists delivery times to the second, so a block that began earlier in the same second
+  looked newer than its banner.
+
+### Changed
+
+- **The configuration reloads completely.** A change to `[notifier]` swaps the delivery adapter, a change to
+  `sources.config_dirs` picks up the new Claude Code config dirs, and a change to `[focus]` updates the presence
+  check, all without a daemon restart. The new adapter is checked, and so connected, at once. Environment overrides still apply at daemon start.
+- **Release notes** come from this file's section for the version and pass the privacy check before publishing.
+  GoReleaser's commit-subject changelog is off.
+
 ## [1.0.0] — 2026-12-10
 
 First release.
@@ -57,4 +84,5 @@ First release.
 - **On Linux, `init` cannot see Homebrew's systemd unit:** run the daemon through one of them (README).
 - **Windows:** built, not published; `status` only.
 
+[Unreleased]: https://github.com/SteveVitali/claude-beckon/compare/v1.0.0...HEAD
 [1.0.0]: https://github.com/SteveVitali/claude-beckon/releases/tag/v1.0.0

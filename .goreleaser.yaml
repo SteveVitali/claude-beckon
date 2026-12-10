@@ -76,16 +76,11 @@ checksum:
 snapshot:
   version_template: "{{ incpatch .Version }}-snapshot-{{ .ShortCommit }}"
 
+# The release notes are CHANGELOG.md's section for the tag, privacy-checked and passed with --release-notes
+# (scripts/release-notes.sh, RELEASING.md, release.yml). GoReleaser's own changelog would publish every commit
+# subject since the last tag, which no privacy check has read: it is off (CAP.3, seam S11).
 changelog:
-  sort: asc
-  use: git
-  filters:
-    exclude:
-      - "^docs"
-      - "^test"
-      - "^ci"
-      - Merge pull request
-      - Merge branch
+  disable: true
 
 release:
   github:
@@ -157,9 +152,9 @@ brews:
         claude-beckon init
       Then check the install:
         claude-beckon doctor
-      Run the daemon one way only. With `brew services start claude-beckon`,
-      `init` sees Homebrew's service on macOS and installs no LaunchAgent of its own.
-      On Linux it cannot see it: use either `brew services` or `init`'s
-      claude-beckon.service, not both (see the README).
+      Run the daemon one way only. With `brew services start claude-beckon`
+      running, `init` sees Homebrew's service and installs no service of its own
+      (on Linux, only while its daemon runs): use either `brew services` or
+      `init`'s service, not both (see the README).
     test: |
       assert_match version.to_s, shell_output("#{bin}/claude-beckon version")

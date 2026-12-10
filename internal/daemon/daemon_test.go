@@ -10,7 +10,9 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -478,6 +480,173 @@ func TestConfigHotReload(t *testing.T) {
 	r.step(d)
 	if d.cfg.Notify.MinTurn != 7*time.Second || r.snapshot().Daemon.ConfigError != "" {
 		t.Errorf("fixed file not applied: %v %q", d.cfg.Notify.MinTurn, r.snapshot().Daemon.ConfigError)
+	}
+}
+
+// closingFake is a delivery adapter that records being closed, as the D-Bus
+// adapter's connection is when a reload replaces it.
+type closingFake struct {
+	*notify.Fake
+	closed bool
+}
+
+func (c *closingFake) Close() error { c.closed = true; return nil }
+
+// checkingFake is an adapter with a health check that counts its runs.
+type checkingFake struct {
+	*notify.Fake
+	checks atomic.Int32
+}
+
+func (c *checkingFake) Check() string { c.checks.Add(1); return "" }
+
+type stubPresence struct{}
+
+func (stubPresence) Suppress(state.Session, time.Time) bool      { return false }
+func (stubPresence) Looking([]state.Session, time.Time) []string { return nil }
+
+// REQ-CF-3 (CAP.1 seam S3, ADR-028): every table the daemon reads applies
+// without a restart. A changed [notifier] swaps the delivery adapter (the
+// old one closed), a changed sources.config_dirs the agents and the dirs
+// polled, a changed [focus] the presence check; a reload that changes none
+// of those rebuilds nothing, and CLAUDE_BECKON_NO_NOTIFY still wins.
+func TestConfigReloadRewires(t *testing.T) {
+	r := newRig(t)
+	cfgFile := filepath.Join(r.home, ".config", "claude-beckon", "config.toml")
+	mod := time.Duration(0)
+	write := func(body string) {
+		mod += time.Second
+		os.MkdirAll(filepath.Dir(cfgFile), 0o700)
+		os.WriteFile(cfgFile, []byte(body), 0o600)
+		os.Chtimes(cfgFile, t0.Add(mod), t0.Add(mod))
+		r.now = r.now.Add(2 * time.Second)
+	}
+	extra := filepath.Join(r.home, "extra config")
+	os.MkdirAll(extra, 0o700)
+	first := &closingFake{Fake: r.fake}
+	second := &notify.Fake{Now: func() time.Time { return r.now }}
+	third := &checkingFake{Fake: &notify.Fake{Now: func() time.Time { return r.now }}}
+	fourth := &checkingFake{Fake: &notify.Fake{Now: func() time.Time { return r.now }}}
+	var rewired []config.Config
+	o := r.options()
+	o.Notifier = first
+	o.Rewire = func(cfg config.Config) Wiring {
+		rewired = append(rewired, cfg)
+		reg, err := agent.NewRegistry(claudecode.New(claudecode.WithHome(r.home), claudecode.WithEnv(r.getenv),
+			claudecode.WithClaude("/nonexistent/claude"), claudecode.WithConfigDirs(cfg.Sources.ConfigDirs)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		w := Wiring{Notifier: second, Agents: reg}
+		switch cfg.Notifier.TerminalNotifierPath {
+		case "/x/terminal-notifier":
+			w.Notifier = third
+		case "/y/terminal-notifier":
+			w.Notifier = fourth
+		}
+		if cfg.Focus.AppleScriptTimeout == 3*time.Second {
+			w.Suppress, w.Presence = stubPresence{}, stubPresence{}
+		}
+		return w
+	}
+	write("[notify]\nmin_turn = \"1m\"\n")
+	d, err := Open(o)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := d.Start(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	defer d.Close()
+	post := func() {
+		r.now = r.now.Add(25 * time.Hour) // one health banner a day
+		d.pol.Health("test", notify.Banner{Title: "claude-beckon", Subtitle: "reload"}, r.now)
+	}
+
+	write("[notify]\nmin_turn = \"2m\"\n")
+	r.step(d)
+	if d.cfg.Notify.MinTurn != 2*time.Minute || len(rewired) != 0 {
+		t.Fatalf("[notify] alone: min_turn %v, rewired %d", d.cfg.Notify.MinTurn, len(rewired))
+	}
+
+	write("[notifier]\nmacos = \"osascript\"\n")
+	r.step(d)
+	if len(rewired) != 1 || d.opt.Notifier != notify.Notifier(second) || !first.closed {
+		t.Fatalf("[notifier]: rewired %d, notifier %T, old closed %v", len(rewired), d.opt.Notifier, first.closed)
+	}
+	before := len(first.Posts())
+	post()
+	if len(second.Posts()) != 1 || len(first.Posts()) != before {
+		t.Errorf("after the swap: new adapter %d posts, old %d more", len(second.Posts()), len(first.Posts())-before)
+	}
+
+	dirsBefore := len(d.src.Dirs)
+	write("[notifier]\nmacos = \"osascript\"\n[sources]\nconfig_dirs = [" + strconv.Quote(extra) + "]\n")
+	r.step(d)
+	if len(rewired) != 2 || d.opt.Agents == r.agents || !slices.ContainsFunc(d.src.Dirs, func(x state.Dir) bool { return x.Path == extra }) ||
+		len(d.src.Dirs) != dirsBefore+1 {
+		t.Errorf("sources.config_dirs: rewired %d, dirs %+v", len(rewired), d.src.Dirs)
+	}
+
+	write("[notifier]\nmacos = \"osascript\"\n[sources]\nconfig_dirs = [" + strconv.Quote(extra) + "]\n[focus]\napplescript_timeout = \"3s\"\n")
+	r.step(d)
+	if len(rewired) != 3 || d.opt.Suppress == nil || d.opt.Presence == nil {
+		t.Errorf("[focus]: rewired %d, suppress %v, presence %v", len(rewired), d.opt.Suppress, d.opt.Presence)
+	}
+	log, _ := os.ReadFile(filepath.Join(r.stateDir, EventsLogName))
+	for _, want := range []string{`"rewired":"notifier"`, `"rewired":"sources.config_dirs"`, `"rewired":"focus"`} {
+		if !bytes.Contains(log, []byte(want)) {
+			t.Errorf("events.log lacks %s", want)
+		}
+	}
+
+	// a notifier check still running may use the replaced adapter: it is
+	// closed when the check's result arrives, not at the swap; that result
+	// is not about the new adapter, so it posts nothing and the new adapter
+	// is checked (connected) instead
+	held := &closingFake{Fake: r.fake}
+	d.opt.Notifier = held
+	d.pol.SetNotifier(held)
+	d.checking, d.notifierCheck = true, make(chan string, 1)
+	write("[notifier]\nmacos = \"osascript\"\nterminal_notifier_path = \"/x/terminal-notifier\"\n[sources]\nconfig_dirs = [" + strconv.Quote(extra) + "]\n[focus]\napplescript_timeout = \"3s\"\n")
+	r.step(d)
+	if len(rewired) != 4 || held.closed {
+		t.Errorf("check in flight: rewired %d, replaced adapter closed %v", len(rewired), held.closed)
+	}
+	healthBefore := len(third.Posts())
+	d.notifierCheck <- "terminal-notifier is not allowed to post"
+	d.notifierHealth(r.now)
+	if !held.closed || !d.checking || len(third.Posts()) != healthBefore {
+		t.Errorf("after the old check: replaced adapter closed %v, new check running %v, %d health posts",
+			held.closed, d.checking, len(third.Posts())-healthBefore)
+	}
+	for end := time.Now().Add(5 * time.Second); third.checks.Load() == 0 && time.Now().Before(end); time.Sleep(time.Millisecond) {
+	}
+	if third.checks.Load() != 1 {
+		t.Errorf("the new adapter was checked %d times", third.checks.Load())
+	}
+	for end := time.Now().Add(5 * time.Second); d.checking && time.Now().Before(end); time.Sleep(time.Millisecond) {
+		d.notifierHealth(r.now) // the new check's answer
+	}
+	// no check running: the new adapter is checked (connected) at the swap
+	write("[notifier]\nmacos = \"osascript\"\nterminal_notifier_path = \"/y/terminal-notifier\"\n[sources]\nconfig_dirs = [" + strconv.Quote(extra) + "]\n[focus]\napplescript_timeout = \"3s\"\n")
+	r.step(d)
+	for end := time.Now().Add(5 * time.Second); fourth.checks.Load() == 0 && time.Now().Before(end); time.Sleep(time.Millisecond) {
+	}
+	if d.opt.Notifier != notify.Notifier(fourth) || fourth.checks.Load() != 1 {
+		t.Errorf("swap with no check running: notifier %T, checked %d times", d.opt.Notifier, fourth.checks.Load())
+	}
+	for end := time.Now().Add(5 * time.Second); d.checking && time.Now().Before(end); time.Sleep(time.Millisecond) {
+		d.notifierHealth(r.now)
+	}
+
+	// CLAUDE_BECKON_NO_NOTIFY: a changed [notifier] posts nothing still
+	d.cfg.NoNotify, d.opt.Notifier = true, notify.None{}
+	d.pol.SetNotifier(notify.None{})
+	write("[notifier]\nmacos = \"terminal-notifier\"\n[sources]\nconfig_dirs = [" + strconv.Quote(extra) + "]\n[focus]\napplescript_timeout = \"3s\"\n")
+	r.step(d)
+	if _, ok := d.opt.Notifier.(notify.None); !ok {
+		t.Errorf("NO_NOTIFY: notifier %T after a [notifier] change", d.opt.Notifier)
 	}
 }
 

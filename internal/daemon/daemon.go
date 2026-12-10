@@ -76,9 +76,24 @@ type Options struct {
 	Service string
 	// Stderr receives the daemon's own failures; nil is io.Discard.
 	Stderr io.Writer
+	// Rewire rebuilds, from a reloaded configuration, the parts built from
+	// the configuration once at start: the delivery adapter ([notifier]),
+	// the agents and their config dirs (sources.config_dirs) and the presence
+	// check ([focus]). A reload applies each part whose table changed
+	// (REQ-CF-3, ADR-028); nil keeps them as they were.
+	Rewire func(config.Config) Wiring
 
 	// crash, set by tests, is called at each durability point of a step.
 	crash func(point string)
+}
+
+// Wiring is what Rewire builds from a configuration: the Options fields of
+// the same names.
+type Wiring struct {
+	Notifier notify.Notifier
+	Agents   *agent.Registry
+	Suppress policy.Suppressor
+	Presence Looker
 }
 
 // Looker answers the seen poll: which of these sessions the operator is
@@ -120,6 +135,11 @@ type Daemon struct {
 	// checking is true while one runs.
 	notifierCheck chan string
 	checking      bool
+	// checkStale: the running check is of an adapter a reload replaced.
+	checkStale bool
+	// retired are delivery adapters a reload replaced, closed once no
+	// notifier check still runs on them.
+	retired []io.Closer
 	// seen carries the seen poll's answer, read off the loop like the
 	// notifier check (each read may take ~0.7 s); looking is true while
 	// one runs.
@@ -467,10 +487,72 @@ func (d *Daemon) reload(now time.Time) {
 		return
 	}
 	cfg.NoNotify = d.cfg.NoNotify
+	old := d.cfg
 	d.cfg, d.cfgErr, d.dirty = cfg, "", true
 	d.pol.SetNotify(cfg.Notify)
 	d.engine.SetRegistryPoll(cfg.Sources.RegistryPoll)
 	d.log.write(now, "config", map[string]string{"reloaded": rep.Path})
+	d.rewire(now, old, cfg)
+}
+
+// rewire applies the reloaded tables whose parts were built at start
+// (REQ-CF-3, ADR-028): a changed [notifier] swaps the delivery adapter, a
+// changed sources.config_dirs the agents (listed again on this step), a
+// changed [focus] the presence check. Banners already showing stay on
+// screen; the policy replaces or removes them through the new adapter where
+// it can address them (terminal-notifier by group; D-Bus by the ids in the
+// shared id file), and osascript can remove none.
+func (d *Daemon) rewire(now time.Time, old, cfg config.Config) {
+	notifier := old.Notifier != cfg.Notifier
+	dirs := !slices.Equal(old.Sources.ConfigDirs, cfg.Sources.ConfigDirs)
+	focus := old.Focus != cfg.Focus
+	if d.opt.Rewire == nil || !notifier && !dirs && !focus {
+		return
+	}
+	w := d.opt.Rewire(cfg)
+	var applied []string
+	if notifier && w.Notifier != nil && !cfg.NoNotify {
+		if c, ok := d.opt.Notifier.(io.Closer); ok {
+			d.retired = append(d.retired, c)
+		}
+		d.opt.Notifier = w.Notifier
+		d.pol.SetNotifier(w.Notifier)
+		d.closeRetired()
+		// check the new adapter at once: a check connects it (D-Bus listens
+		// for clicks only once connected), and one still running is of the
+		// old adapter, so its answer is dropped and this check follows it
+		d.checkStale = d.checking
+		d.checkNotifier()
+		applied = append(applied, "notifier")
+	}
+	if dirs && w.Agents != nil {
+		d.opt.Agents = w.Agents
+		d.discover()
+		d.lastAgents = time.Time{} // list the new dirs on this step
+		applied = append(applied, "sources.config_dirs")
+	}
+	if focus {
+		d.opt.Suppress, d.opt.Presence = w.Suppress, w.Presence
+		d.pol.SetSuppressor(w.Suppress)
+		applied = append(applied, "focus")
+	}
+	if len(applied) > 0 {
+		d.log.write(now, "config", map[string]string{"rewired": strings.Join(applied, ", ")})
+	}
+}
+
+// closeRetired closes the replaced adapters unless a notifier check may
+// still be using one.
+func (d *Daemon) closeRetired() {
+	if d.checking {
+		return
+	}
+	for _, c := range d.retired {
+		if err := c.Close(); err != nil {
+			d.fail("close the replaced notifier: %v", err)
+		}
+	}
+	d.retired = nil
 }
 
 // fileErrors are the config file's own errors: those make it invalid.

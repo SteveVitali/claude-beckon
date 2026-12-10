@@ -144,6 +144,12 @@ jobs:
         run: |
           shellcheck --version | head -n 2
           shellcheck install.sh scripts/*.sh
+      # seam S11: the notes a publish would carry come out of CHANGELOG.md (the newest released section)
+      - name: release notes
+        run: |
+          v="$(sed -n 's/^## \[\([0-9][^]]*\)\].*/\1/p' CHANGELOG.md | head -n 1)"
+          scripts/release-notes.sh "$v" > "$RUNNER_TEMP/notes.md"
+          head -n 5 "$RUNNER_TEMP/notes.md"
       - uses: goreleaser/goreleaser-action@v6
         with:
           version: v2.17.1
@@ -177,7 +183,7 @@ jobs:
             args: --init-after --doctor-must-pass
           - os: ubuntu-latest
             name: Linux, brew services
-            args: --doctor-must-pass --allow-fail notifier
+            args: --init-after --doctor-must-pass --allow-fail notifier
           - os: ubuntu-latest
             name: Linux, init first
             args: --init-first --doctor-must-pass --allow-fail notifier

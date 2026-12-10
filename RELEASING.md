@@ -51,9 +51,13 @@ change per release.
    that to main, and wait for green. Write the release notes from it and check them for private text:
 
    ```bash
-   awk '/^## \[/{n++} n==1' CHANGELOG.md > /tmp/notes.md
+   scripts/release-notes.sh v1.2.3 > /tmp/notes.md
    tools/privacy-check.sh --text /tmp/notes.md
    ```
+
+   GoReleaser's own changelog is disabled (`.goreleaser.yaml`), so a publish without `--release-notes` has an empty
+   body, never the commit subjects. A prerelease needs its own section too (`## [1.3.0-rc.1] — <date>`):
+   `release-notes.sh` reads the exact version and fails without it, and so does the Actions path.
 
 5. **Tag the merge commit on main** (annotated) and push the tag:
 
@@ -78,7 +82,8 @@ change per release.
    `HOMEBREW_TAP_TOKEN` publishes the GitHub release and only renders the formula into `dist/`, silently. A prerelease tag (`v1.3.0-rc.1`) never moves the tap.
 
    *Or with Actions:* start the `release` workflow for the tag (Actions → release → Run workflow). It re-runs the
-   tests on the tagged tree first. For the tap it needs a `HOMEBREW_TAP_TOKEN` secret holding a fine-grained token
+   tests on the tagged tree first, then writes the notes with `scripts/release-notes.sh` and privacy-checks them;
+   it needs the denylist as a `BECKON_PRIVACY_DENYLIST` secret and publishes nothing without it. For the tap it needs a `HOMEBREW_TAP_TOKEN` secret holding a fine-grained token
    with `contents: write` on `SteveVitali/homebrew-tap` only — never a broad personal token in this public
    repository's secrets. Without it, the formula is not pushed.
 

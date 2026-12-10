@@ -335,6 +335,35 @@ func TestReconcileWithTheNotifiersList(t *testing.T) {
 	}
 }
 
+// CAP.1 seam S2: terminal-notifier lists a banner's delivery to the second.
+// A banner degraded mode posted 0.4 s into a second, for a block that began
+// 0.3 s into it, is adopted: the replayed events from before the post neither
+// clear it nor post it again; a change after its second clears it.
+func TestReconcileAdoptsASecondPrecisionListing(t *testing.T) {
+	w := newWorld(t)
+	since := w.now.Add(300 * time.Millisecond)
+	blk := w.session("blk", state.Blocked, blocked(agent.BlockPermission, since, "Bash", ""))
+	listed := []notify.Listed{{Key: blk.Banner, Subtitle: "Needs your permission · Bash", At: w.now, Precision: time.Second}}
+	w.at(2 * time.Second)
+	w.p.Reconcile(listed, []state.Session{blk}, w.now)
+	w.handle(state.Change{Key: blk.Key, At: since.Add(-time.Millisecond), To: state.Idle, Cause: state.CauseNew},
+		state.Change{Key: blk.Key, At: since.Add(-time.Millisecond), From: state.Idle, To: state.Working, Cause: state.CauseTurn},
+		state.Change{Key: blk.Key, At: since, From: state.Working, To: state.Blocked, Cause: state.CauseBlocked})
+	w.at(10 * time.Second)
+	w.tick()
+	if c := w.fake.Calls(); len(c) != 0 {
+		t.Fatalf("the adopted banner was cleared or posted again: %+v", c)
+	}
+	if _, ok := w.p.Banner(blk.Key); !ok {
+		t.Fatal("the listed banner was not adopted")
+	}
+	w.sessions[blk.Key] = w.session("blk", state.Working)
+	w.handle(state.Change{Key: blk.Key, At: w.now, From: state.Blocked, To: state.Working, Cause: state.CauseUnblocked})
+	if c := w.fake.Calls(); len(c) != 1 || c[0].Op != "remove" || c[0].Banner.Key != blk.Banner {
+		t.Errorf("the answer did not take the adopted banner away: %+v", c)
+	}
+}
+
 // The policy's records survive a restart through Snapshot and New.
 func TestSnapshotRoundTrip(t *testing.T) {
 	w := newWorld(t)

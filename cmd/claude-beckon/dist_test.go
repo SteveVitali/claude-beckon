@@ -2,6 +2,7 @@ package main
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -242,6 +243,40 @@ func TestWorkflowsRehearseAndNeverReleaseOnATag(t *testing.T) {
 		if !strings.Contains(ci, want) {
 			t.Errorf("ci.yml lacks %q (REQ-TS-8)", want)
 		}
+	}
+}
+
+// CAP.3 seam S11: no publish carries text the privacy check has not read.
+// GoReleaser's commit-subject changelog is off, the release workflow passes
+// CHANGELOG's section as --release-notes only after privacy-check.sh --text has
+// read that same file, and scripts/release-notes.sh extracts the section.
+func TestReleaseNotesArePrivacyChecked(t *testing.T) {
+	gr := yamlBlock(t, repoFile(t, ".goreleaser.yaml"), "changelog")
+	if !regexp.MustCompile(`(?m)^  disable: true\s*$`).MatchString(gr) {
+		t.Errorf(".goreleaser.yaml changelog is not disabled:\n%s", gr)
+	}
+	wf := repoFile(t, ".github/workflows/release.yml")
+	notes := strings.Index(wf, `scripts/release-notes.sh "$TAG" > "$RUNNER_TEMP/notes.md"`)
+	check := strings.Index(wf, `tools/privacy-check.sh --text "$RUNNER_TEMP/notes.md"`)
+	publish := strings.Index(wf, "args: release --clean --release-notes ${{ runner.temp }}/notes.md")
+	if notes < 0 || check < notes || publish < check {
+		t.Errorf("release.yml must write the notes, privacy-check them, then publish them (at %d, %d, %d)", notes, check, publish)
+	}
+	if !strings.Contains(wf, `if [ -z "$DENYLIST" ]; then`) {
+		t.Error("release.yml publishes without the denylist")
+	}
+	if _, err := exec.LookPath("sh"); err != nil {
+		t.Skip("no sh to run scripts/release-notes.sh")
+	}
+	dir := t.TempDir()
+	cl := filepath.Join(dir, "CHANGELOG.md")
+	os.WriteFile(cl, []byte("# Changelog\n\n## [Unreleased]\n\n- next\n\n## [1.2.3] — 2026-12-10\n\nFirst.\n\n### Fixed\n\n- a\n\n## [1.2.2]\n\n- old\n\n[1.2.3]: https://example.invalid\n"), 0o600)
+	out, err := exec.Command("sh", filepath.Join("..", "..", "scripts", "release-notes.sh"), "v1.2.3", cl).Output()
+	if err != nil || string(out) != "First.\n\n### Fixed\n\n- a\n" {
+		t.Errorf("release-notes v1.2.3: %v %q", err, out)
+	}
+	if err := exec.Command("sh", filepath.Join("..", "..", "scripts", "release-notes.sh"), "v9.9.9", cl).Run(); err == nil {
+		t.Error("release-notes for a version with no section succeeded")
 	}
 }
 

@@ -119,15 +119,19 @@ func (g *globals) linuxNotifierStep(cfg config.Config) doctor.Step {
 }
 
 // serviceUnit is the systemd unit running this process, "" when none: the
-// last path element of a cgroup line ("0::/user.slice/…/claude-beckon.service").
+// last path element of a cgroup line ("0::/user.slice/…/claude-beckon.service"),
+// when it is a claude-beckon service — init's own unit, or another service
+// manager's for the same binary (Homebrew's `brew services` unit on Linux),
+// so the lock and doctor can name it (REQ-F-9, ADR-027). A daemon run by hand
+// from a terminal sits in the terminal's scope or service: no unit.
 func serviceUnit(cgroupFile string) string {
 	b, err := os.ReadFile(cgroupFile)
 	if err != nil {
 		return ""
 	}
 	for _, line := range strings.Split(string(b), "\n") {
-		if i := strings.LastIndexByte(line, '/'); i >= 0 && line[i+1:] == daemon.Unit {
-			return daemon.Unit
+		if i := strings.LastIndexByte(line, '/'); i >= 0 && daemon.IsUnit(line[i+1:]) {
+			return line[i+1:]
 		}
 	}
 	return ""

@@ -9,12 +9,51 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/SteveVitali/claude-beckon/internal/doctor"
+	"github.com/SteveVitali/claude-beckon/internal/store"
 )
 
 // The daemon's systemd user service on Linux (REQ-PL-2, Appendix D).
 const Unit = "claude-beckon.service"
+
+// IsUnit reports whether name is a systemd unit that runs this daemon: init's
+// Unit, or another service manager's unit for the same formula, whose name
+// ends in "."+Unit (Homebrew's `brew services` unit on Linux; ADR-027).
+func IsUnit(name string) bool {
+	return name == Unit || (strings.HasSuffix(name, "."+Unit) && !strings.ContainsAny(name, "/ "))
+}
+
+// foreign is the running daemon when another service manager's unit runs it
+// (IsUnit, not Unit): its lock names the unit, read from the daemon's
+// cgroup. Zero when no daemon runs, or init's unit or no unit runs it.
+func (s Service) foreign() Holder {
+	st := Inspect(s.StateDir, time.Now())
+	if st.Running && st.Service != Unit && IsUnit(st.Service) {
+		return Holder{PID: st.PID, Service: st.Service}
+	}
+	return Holder{}
+}
+
+// lastUnit is the unit the last daemon ran under, from its final snapshot,
+// when that was another service manager's and its unit file is still
+// installed: what to restart when no daemon runs and init's unit is not
+// installed. A unit removed since (`brew services stop` removes Homebrew's)
+// is not one.
+func (s Service) lastUnit() string {
+	snap, err := store.Read(store.Path(s.StateDir))
+	if err != nil || snap.Daemon.Service == Unit || !IsUnit(snap.Daemon.Service) {
+		return ""
+	}
+	u := snap.Daemon.Service
+	for _, dir := range []string{filepath.Dir(s.UnitPath()), filepath.Join(s.Home, ".config", "systemd", "user")} {
+		if exists(filepath.Join(dir, u)) {
+			return u
+		}
+	}
+	return ""
+}
 
 // Systemctl runs systemctl with args and returns its combined output.
 type Systemctl func(args ...string) ([]byte, error)
@@ -110,6 +149,19 @@ func (s Service) installUnit(o doctor.Options) doctor.Result {
 	}
 	path := s.show(s.UnitPath())
 	runs := "runs " + doctor.ShellQuote(s.Exe) + " daemon run with your session"
+	if h := s.foreign(); h.PID != 0 && !exists(s.UnitPath()) {
+		// REQ-F-9 on Linux: init declines its own unit while another service
+		// manager's runs the daemon, as it declines its LaunchAgent on macOS
+		return act(doctor.Skipped, h.Service+" runs the daemon (pid "+strconv.Itoa(h.PID)+"), so "+Unit+" is not installed",
+			"stop "+h.Service+" first (`brew services stop claude-beckon` for Homebrew's) to have init manage it instead")
+	}
+	if u := s.lastUnit(); u != "" && !exists(s.UnitPath()) {
+		// nor while that unit, which ran the last daemon, is still installed:
+		// init (or doctor --fix) would add a second service beside it
+		return act(doctor.Skipped, u+" ran the last daemon and is still installed, so "+Unit+" is not installed",
+			"start it again (`brew services start claude-beckon` for Homebrew's, else `systemctl --user start "+u+
+				"`), or remove it (`brew services stop claude-beckon`) to have init manage the daemon instead")
+	}
 	want := s.UnitFile()
 	have, _ := os.ReadFile(s.UnitPath())
 	changed := o.Force || !bytes.Equal(want, have)
@@ -181,11 +233,24 @@ func (s Service) checkUnit() doctor.Finding {
 	active, enabled, _ := s.unitState()
 	have, err := os.ReadFile(s.UnitPath())
 	path := s.show(s.UnitPath())
+	h := s.foreign()
 	switch {
 	case err != nil && running(active):
 		f.Evidence = Unit + " is " + active + " (not init's unit file)"
+	case err != nil && h.PID != 0:
+		// another service manager's unit runs the daemon (Homebrew's on
+		// Linux): init's unit is not wanted beside it (REQ-F-9, ADR-027)
+		f.Evidence = h.Service + " runs the daemon (pid " + strconv.Itoa(h.PID) + "); " + Unit + " is not installed, as it should not be beside it"
+	case err != nil && s.lastUnit() != "":
+		u := s.lastUnit()
+		f.Status, f.Evidence = doctor.Warn, "no daemon runs; the last one ran under "+u+", which is still installed: start it again (`brew services start claude-beckon` for Homebrew's, else `systemctl --user start "+u+
+			"`), not `claude-beckon init`, which would add a second service"
 	case err != nil:
-		f.Status, f.Evidence = doctor.Warn, Unit+" is not installed; run `claude-beckon init`"
+		f.Status, f.Evidence = doctor.Warn, Unit+" is not installed; run `claude-beckon init` (or, if you use `brew services`, "+
+			"`brew services start claude-beckon`: not both)"
+	case !running(active) && h.PID != 0:
+		f.Status, f.Evidence = doctor.Warn, "two services run the daemon: "+h.Service+" (pid "+strconv.Itoa(h.PID)+") and "+path+
+			", which the lock refuses; keep one: `systemctl --user disable --now "+Unit+"`, or stop "+h.Service
 	case !bytes.Equal(have, s.UnitFile()):
 		f.Status, f.Evidence = doctor.Warn, path+" differs from what init writes (it runs another executable?): run `claude-beckon init`"
 	case !running(active):

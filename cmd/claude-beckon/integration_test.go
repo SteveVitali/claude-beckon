@@ -75,13 +75,29 @@ func fakeClaude() error {
 			time.Sleep(d / 20)
 		}
 		last = ev.DT
+		if err := deliver(bin, home, ev.Env, ev.Payload); err != nil {
+			return err
+		}
+	}
+	return sc.Err()
+}
+
+// deliver runs the real hook for one event the way Claude Code does, with
+// the spool of a staging state dir beside the daemon's, so that what it
+// wrote can be checked before the daemon folds it: a dropped event (the
+// hook's deadline under load) runs again, and the hook's own file then moves
+// into the daemon's spool by an atomic rename, as the hook's write ends.
+func deliver(bin, home string, env map[string]string, payload []byte) error {
+	stateDir := os.Getenv(paths.EnvStateDir)
+	staging := stateDir + " staging"
+	for attempt := 1; ; attempt++ {
 		cmd := exec.Command(bin, "hook")
-		cmd.Stdin = bytes.NewReader(ev.Payload)
+		cmd.Stdin = bytes.NewReader(payload)
 		// NO_NOTIFY: a hook that found the daemon's heartbeat stale would
 		// otherwise start degraded mode's poster from the real binary
-		cmd.Env = []string{"HOME=" + home, "PATH=/usr/bin:/bin", paths.EnvStateDir + "=" + os.Getenv(paths.EnvStateDir),
+		cmd.Env = []string{"HOME=" + home, "PATH=/usr/bin:/bin", paths.EnvStateDir + "=" + staging,
 			"CLAUDE_PID=" + strconv.Itoa(os.Getpid()), "CLAUDE_BECKON_NO_NOTIFY=1"}
-		for k, v := range ev.Env {
+		for k, v := range env {
 			if k != "CLAUDE_PID" && k != "HOME" && k != "PATH" {
 				cmd.Env = append(cmd.Env, k+"="+strings.ReplaceAll(v, "/Users/u", home))
 			}
@@ -89,8 +105,14 @@ func fakeClaude() error {
 		if out, err := cmd.CombinedOutput(); err != nil || len(out) > 0 {
 			return fmt.Errorf("hook: %v %q", err, out)
 		}
+		if e, ok := spooledBy(staging, cmd.Process.Pid); ok {
+			return os.Rename(e.Path, filepath.Join(spool.Dir(stateDir), e.Name))
+		}
+		if attempt == hookAttempts {
+			return fmt.Errorf("the hook dropped the event %d times", attempt)
+		}
+		fmt.Fprintf(os.Stderr, "fake claude: the hook dropped its event (attempt %d); running it again\n", attempt)
 	}
-	return sc.Err()
 }
 
 // settle waits, at most 10 s, until the daemon has folded the spool and the
@@ -120,6 +142,25 @@ func settle(stateDir string, pid int) {
 		}
 	}
 }
+
+// spooledBy is the spool entry the hook process pid wrote into stateDir
+// (spool files are named <unixnano>-<pid>.json), if it is there.
+func spooledBy(stateDir string, pid int) (spool.Entry, bool) {
+	es, _ := spool.List(spool.Dir(stateDir))
+	for _, e := range es {
+		if e.PID == pid {
+			return e, true
+		}
+	}
+	return spool.Entry{}, false
+}
+
+// hookAttempts bounds the re-runs of a hook whose event was dropped: under
+// load the hook can pass its 40 ms deadline before its spool write, and then
+// exits without the event, by design (REQ-A-23; TestRunEndsByTheDeadline).
+// These tests are about what the daemon does with the events, so a dropped
+// one is delivered again, never assumed.
+const hookAttempts = 5
 
 var (
 	binOnce sync.Once
@@ -180,8 +221,15 @@ func TestIntegrationFakeClaudeThroughHookIntoDaemon(t *testing.T) {
 	done := make(chan int)
 	var errOut bytes.Buffer
 	go func() { done <- runWith(g, []string{"daemon", "run"}, strings.NewReader(""), &bytes.Buffer{}, &errOut) }()
-	for i := 0; i < 500 && !daemon.Inspect(stateDir, time.Now()).Running; i++ {
-		time.Sleep(10 * time.Millisecond)
+	// started, not just locked: the heartbeat is first written at the end of
+	// the start sequence, so no event races the daemon's seeding
+	for end := time.Now().Add(30 * time.Second); ; time.Sleep(10 * time.Millisecond) {
+		if st := daemon.Inspect(stateDir, time.Now()); st.Running && st.Fresh {
+			break
+		}
+		if time.Now().After(end) {
+			t.Fatal("the daemon did not start in 30 s")
+		}
 	}
 
 	trace, _ := filepath.Abs("../../testdata/traces/I1-interactive/events.jsonl")
@@ -260,42 +308,72 @@ func TestDaemonProcessKillAndRestart(t *testing.T) {
 	base := []string{"HOME=" + home, "PATH=/usr/bin:/bin", paths.EnvStateDir + "=" + stateDir, "CLAUDE_BECKON_NO_NOTIFY=1"}
 	evs := readTraces(t)["I1-interactive"]
 
+	// Waits are bounded by time, not by a count of sleeps a loaded machine
+	// stretches; folded's lasts past the heartbeat (5 s), the write that
+	// empties the snapshot's applied list once the folded files are gone.
 	start := func() *exec.Cmd {
 		cmd := exec.Command(bin, "daemon", "run")
 		cmd.Env = base
 		if err := cmd.Start(); err != nil {
 			t.Fatal(err)
 		}
-		for i := 0; i < 500; i++ {
+		for end := time.Now().Add(30 * time.Second); time.Now().Before(end); time.Sleep(10 * time.Millisecond) {
 			if st := daemon.Inspect(stateDir, time.Now()); st.Running && st.PID == cmd.Process.Pid {
 				return cmd
 			}
-			time.Sleep(10 * time.Millisecond)
 		}
 		t.Fatal("the daemon did not take the lock")
 		return nil
 	}
-	hookEvent := func(n int) {
-		cmd := exec.Command(bin, "hook")
-		cmd.Stdin = bytes.NewReader(evs[n].Payload)
-		cmd.Env = append(base[:len(base):len(base)], "CLAUDE_PID="+strconv.Itoa(os.Getpid()))
-		for k, v := range evs[n].Env {
-			if k != "CLAUDE_PID" && k != "HOME" && k != "PATH" {
-				cmd.Env = append(cmd.Env, k+"="+strings.ReplaceAll(v, "/Users/u", home))
-			}
+	// hookEvent runs the real hook for event n and makes sure its event is in
+	// the spool: the daemon, if one runs, is stopped (SIGSTOP) meanwhile so
+	// it cannot fold the file first, and a dropped event runs again
+	// (hookAttempts). blocked, when set, makes the first attempt's spool
+	// write fail, as a hook past its deadline drops the event.
+	hookEvent := func(n int, running *exec.Cmd, blocked bool) {
+		t.Helper()
+		if running != nil {
+			running.Process.Signal(sigStop)
+			defer running.Process.Signal(sigCont)
 		}
-		if out, err := cmd.CombinedOutput(); err != nil || len(out) > 0 {
-			t.Fatalf("hook: %v %q", err, out)
+		for attempt := 1; ; attempt++ {
+			dir := spool.Dir(stateDir)
+			if blocked && attempt == 1 {
+				os.MkdirAll(dir, 0o700)
+				os.Chmod(dir, 0o500)
+			}
+			cmd := exec.Command(bin, "hook")
+			cmd.Stdin = bytes.NewReader(evs[n].Payload)
+			cmd.Env = append(base[:len(base):len(base)], "CLAUDE_PID="+strconv.Itoa(os.Getpid()))
+			for k, v := range evs[n].Env {
+				if k != "CLAUDE_PID" && k != "HOME" && k != "PATH" {
+					cmd.Env = append(cmd.Env, k+"="+strings.ReplaceAll(v, "/Users/u", home))
+				}
+			}
+			out, err := cmd.CombinedOutput()
+			os.Chmod(dir, 0o700)
+			if err != nil || len(out) > 0 {
+				t.Fatalf("hook: %v %q", err, out)
+			}
+			if _, ok := spooledBy(stateDir, cmd.Process.Pid); ok {
+				if blocked && attempt == 1 {
+					t.Fatal("the hook spooled into a spool it cannot write")
+				}
+				return
+			}
+			if attempt == hookAttempts {
+				t.Fatalf("the hook dropped event %d %d times", n, attempt)
+			}
+			t.Logf("event %d: the hook dropped it (attempt %d); running it again", n, attempt)
 		}
 	}
 	folded := func() *store.Snapshot {
-		for i := 0; i < 500; i++ {
+		for end := time.Now().Add(30 * time.Second); time.Now().Before(end); time.Sleep(10 * time.Millisecond) {
 			if es, _ := spool.ListAll(spool.Dir(stateDir)); len(es) == 0 {
 				if s, err := store.Read(store.Path(stateDir)); err == nil && len(s.Applied) == 0 && len(s.Sessions) == 1 {
 					return s
 				}
 			}
-			time.Sleep(10 * time.Millisecond)
 		}
 		t.Fatal("the spool was not folded")
 		return nil
@@ -310,7 +388,7 @@ func TestDaemonProcessKillAndRestart(t *testing.T) {
 		t.Fatalf("second daemon: exit %d, %v, %s", code, err, out)
 	}
 	for _, n := range []int{0, 1, 2} { // SessionStart, the I1 prompt, its Stop
-		hookEvent(n)
+		hookEvent(n, first, false)
 	}
 	s := folded().Sessions[0]
 	if s.State != "done" {
@@ -323,9 +401,10 @@ func TestDaemonProcessKillAndRestart(t *testing.T) {
 	until := time.Now().Add(time.Hour).UTC().Truncate(time.Second)
 	spool.WriteCommand(dir, spool.Command{Cmd: spool.CmdSeen, Banner: s.Banner}, time.Now(), 1)
 	spool.WriteCommand(dir, spool.Command{Cmd: spool.CmdMute, Banner: s.Banner, Until: &until}, time.Now(), 1)
-	for _, n := range []int{3, 4} { // the I2 prompt, its PreToolUse
-		hookEvent(n)
-	}
+	// the I2 prompt, its PreToolUse; the prompt's first run is dropped, as
+	// under load, and delivered again
+	hookEvent(3, nil, os.Geteuid() != 0) // root writes through a read-only dir
+	hookEvent(4, nil, false)
 	st := exec.Command(bin, "status")
 	st.Env = base
 	if out, _ := st.CombinedOutput(); !strings.Contains(string(out), "(2 commands waiting for the daemon to apply)") {

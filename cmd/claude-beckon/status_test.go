@@ -294,7 +294,20 @@ func TestStatusLineGate(t *testing.T) {
 	g := &globals{env: b.getenv, home: b.home, goos: "darwin"}
 	const runs = 500
 	ds := make([]time.Duration, 0, runs)
+	hb := filepath.Join(b.stateDir(), store.HeartbeatName)
+	beat := time.Now()
 	for i := 0; i < runs; i++ {
+		// The daemon touches its heartbeat every 5 s; so does this loop,
+		// outside the timed run. On a loaded machine (or under -race) the 500
+		// runs outlast store.StaleAfter, and a stale heartbeat would turn the
+		// line into the daemon-down one: the gate times the line, not the
+		// clock (CAP.3, OPEN FINDINGS 2026-12-10, T10).
+		if now := time.Now(); now.Sub(beat) >= time.Second {
+			if err := os.Chtimes(hb, now, now); err != nil {
+				t.Fatal(err)
+			}
+			beat = now
+		}
 		var out bytes.Buffer
 		t0 := time.Now()
 		code := runWith(g, []string{"status", "--line"}, strings.NewReader(""), &out, &bytes.Buffer{})

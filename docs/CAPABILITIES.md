@@ -56,7 +56,7 @@ unverified at release is shipped and listed as such here and in the README.
 | Terminal.app multi-tab selection | **verified**, live-executed: T8 E3, GATE-G1 re-test (D-T8-1) |
 | A notification click after sleep and after reboot | documented-only: D-T10-8 |
 | The Automation prompt for terminal-notifier → each terminal | iTerm2, Terminal: verified (GATE-G1 §3, D-T8-1); Ghostty: D-T10-1; the others use no AppleScript |
-| Screen-lock detection | read-only probe verified on this Mac (T9: `TestIORegOnThisMac`, run ledger T9); suppression and seen with the operator at the screen: D-T9-2 |
+| Screen-lock detection | read-only probe verified on this Mac (T9: `TestIORegOnThisMac`, run ledger T9); suppression and seen with the operator at the screen: D-T9-4 (was D-T9-2) |
 | Terminal.app and Ghostty current-session queries (REQ-D-20) | Terminal.app: read-only probe verified (T9); Ghostty: D-T10-1 |
 
 ## Linux (tier-2, REQ-PL-2)
@@ -70,11 +70,11 @@ or activates a window (X11/Wayland window raising is a non-goal); every other ca
 
 | Terminal | Identity captured | Focus (adapter) | Granularity | Status |
 |---|---|---|---|---|
-| tmux | `TMUX`, `TMUX_PANE` | as on macOS up to `switch-client -c <most recent client> -t %N` + selects; the client's terminal window is not raised; no client attached: nothing (`tmux attach` shows it) | pane (inside the client) | engineered: `TestFocusLinuxAdapters`, `TestFocusOnLinux`; GNOME check owed (D-T12-1) |
+| tmux | `TMUX`, `TMUX_PANE` | as on macOS up to `switch-client -c <most recent client> -t %N` + selects; the client's terminal window is not raised; no client attached: nothing (`tmux attach` shows it) | pane (inside the client) | engineered: `TestFocusLinuxAdapters`, `TestFocusOnLinux`; GNOME check owed (D-T12-3, was D-T12-1) |
 | WezTerm | `WEZTERM_PANE` | `wezterm cli --no-auto-start activate-pane --pane-id N` | pane | engineered: `TestFocusLinuxAdapters` |
 | kitty | `KITTY_WINDOW_ID`, `KITTY_LISTEN_ON` (unix socket) | `kitten @ --to <socket> focus-window --match id:N` (kitty itself may raise its OS window) | window | engineered: `TestFocusLinuxAdapters` |
 | any other terminal, a background or exited session | — | nothing | none | engineered: `TestFocusLinuxNone` |
-| D-Bus notification server (GNOME Shell and others) | — | `Notify` with `replaces_id` per session, `default` action → `focus --banner <key>` | — | engineered against dbus-daemon + a stand-in server on Linux CI (`TestDBusSessionBus`, `TestNotifySendSessionBus` with the real libnotify); GNOME Shell itself: D-T12-1 |
+| D-Bus notification server (GNOME Shell and others) | — | `Notify` with `replaces_id` per session, `default` action → `focus --banner <key>` | — | engineered against dbus-daemon + a stand-in server on Linux CI (`TestDBusSessionBus`, `TestNotifySendSessionBus` with the real libnotify); GNOME Shell itself: D-T12-3 (was D-T12-1) |
 
 ## v1.0.0 scope check (REQ-PR-9)
 
@@ -85,5 +85,5 @@ built and stays documented-only here and in the README's "Platforms and terminal
 VS Code, Cursor, Warp), D-T10-8 (a click after sleep or a restart), D-T10-9 (a claude-as profile's background
 session), D-T11-1 (the menubar inside SwiftBar or xbar), D-T11-2 (`watch` over SSH),
 D-T9-4 (presence with the operator at the screen; was D-T9-2) and, on Linux, D-T12-3 (the GNOME check; was
-D-T12-1, which the rows above still name). Not supported in v1.0.0 (the application is activated
+D-T12-1; CAP.3 updated the rows above to name the current rows). Not supported in v1.0.0 (the application is activated
 instead): an attach tab when the main terminal is Ghostty, WezTerm or kitty (D-T10-10).
