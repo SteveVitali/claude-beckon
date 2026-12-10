@@ -90,3 +90,13 @@ v1.0.0 needs a GitHub release, a Homebrew formula in `SteveVitali/homebrew-tap` 
 Homebrew drops the explicit `name` DSL or the legacy labels; the operator sets a tap-scoped `HOMEBREW_TAP_TOKEN` secret and wants tag-driven releases; GoReleaser removes
 `brews:` (v3); Homebrew changes its service names; a Windows package is to be published; or the spec's REQ-CL-10
 list is reconciled.
+
+## Amendment 2026-12-10T19:07:11Z — the v1.0.0 publish and the tap token form
+Publishing v1.0.0 from the tag (6d96121) built, released and uploaded every asset, then GoReleaser stopped at the
+tap: `template: failed to apply "{{ envOrDefault \"HOMEBREW_TAP_TOKEN\" \"\" }}": function "envOrDefault" not
+defined`. GoReleaser applies a tap token with `ApplySingleEnvOnly`, which accepts exactly `{{ .Env.NAME }}`; a
+snapshot never evaluates it, so the rehearsal could not catch it. The release was correct, so it was completed, not
+rolled back: the formula GoReleaser had rendered into `dist/` was committed to the tap byte for byte (0195a39),
+the direct tap commit the credential rule allows. The config now reads `token: "{{ .Env.HOMEBREW_TAP_TOKEN }}"`
+(`skip_upload` still resolves to `true` without the variable, and GoReleaser checks it before the token), and
+`TestTapTokenIsASingleEnvReference` holds the form. Run ledger T13 E7.
