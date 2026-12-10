@@ -1,5 +1,5 @@
 # HUMAN-H1 readout
-Status: PENDING
+Status: SIGNED
 
 > An operator or authorized human record supplies the decision; an agent must not sign or assume silence is
 > approval.
@@ -30,3 +30,9 @@ Orchestrator reading of where the three checklist items stand (read 2026-12-10T1
      - (a) T12's GNOME check is owed as D-T12-1, whose trigger is "T13 (before the first release that ships the Linux build)", and no Linux desktop is at hand;
      - (b) Ubuntu 26.04's AppArmor profile makes degraded-mode notify-send banners unclickable unless an override is set (OPEN FINDING, ADR-024).
 <!-- agent-drafted:end -->
+
+## Signature
+Operator decision (verbatim, received 2026-12-10T16:58:18Z via the CLI question tool): "Yes, release (Recommended)" — the option read: "H1 is recorded as confirmed by you (covers sha256 da3025ec313a). T13 builds, tags v1.0.0, publishes the GitHub release and pushes the tap formula with your gh login, in memory only."; the question stated the two new facts (no GNOME desktop check yet; AppArmor blocks degraded-mode notify-send clicks on Ubuntu 26.04).
+GATE DECISIONS row: 2026-12-10T16:58:18Z | HUMAN-H1 (with the 2026-12-10T08:34:53Z, 08:35:54Z and 08:53:15Z rows for items 1–3)
+Operator confirmation of agent-drafted text (verbatim, 2026-12-10T16:58:18Z): "Yes, release (Recommended)" — covers sha256:da3025ec313a
+Signed by: the operator. Recorded by claude-code/claude-opus-5-5[1m]/subagent (orchestrator), which does not sign.
