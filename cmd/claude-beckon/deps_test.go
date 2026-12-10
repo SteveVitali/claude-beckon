@@ -59,6 +59,23 @@ func TestNoNetworkAccess(t *testing.T) {
 	}
 }
 
+// internal/shim is a test harness (REQ-TS-3): it must never be linked into
+// the binary.
+func TestShimIsTestOnly(t *testing.T) {
+	if _, err := exec.LookPath("go"); err != nil {
+		t.Skip("go toolchain not available")
+	}
+	out, err := exec.Command("go", "list", "-deps", ".").Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range strings.Fields(string(out)) {
+		if p == ourPrefix+"internal/shim" || p == "testing" {
+			t.Errorf("%s is linked into the binary", p)
+		}
+	}
+}
+
 // The negative case: a package of ours that imports net/http must be caught
 // by both rules, or TestNoNetworkAccess proves nothing.
 func TestNoNetworkAccessCatchesAClient(t *testing.T) {

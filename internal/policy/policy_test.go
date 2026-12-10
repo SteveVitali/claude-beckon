@@ -462,7 +462,11 @@ func TestGitBranch(t *testing.T) {
 }
 
 // REQ-PO-14: beckon never touches Claude Code's own notification setting.
+// Only doctor's Claude Code checks may name it: REQ-CL-8 has doctor report
+// the channel as information (S-5), so that file reads it and must write
+// nothing at all.
 func TestBuiltinNotificationsLeftAlone(t *testing.T) {
+	reader := filepath.Join("..", "..", "internal", "agent", "claudecode", "doctor.go")
 	err := filepath.WalkDir("../..", func(p string, d os.DirEntry, err error) error {
 		if err != nil {
 			return err
@@ -475,8 +479,16 @@ func TestBuiltinNotificationsLeftAlone(t *testing.T) {
 			if err != nil {
 				return err
 			}
-			if strings.Contains(string(b), "preferredNotifChannel") {
+			switch {
+			case !strings.Contains(string(b), "preferredNotifChannel"):
+			case p != reader:
 				t.Errorf("%s names preferredNotifChannel", p)
+			default:
+				for _, w := range []string{"WriteFile", "fileedit.Edit", "os.Create", "OpenFile", "Rename", "Remove"} {
+					if strings.Contains(string(b), w) {
+						t.Errorf("%s reads preferredNotifChannel and must write nothing, but calls %s", p, w)
+					}
+				}
 			}
 		}
 		return nil

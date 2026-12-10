@@ -96,6 +96,13 @@ type Daemon struct {
 	dirty   bool
 
 	lastPoll, lastAgents, lastBeat, lastHealth, lastCfg time.Time
+
+	// notifierCheck carries the result of the notifier's health check, which
+	// runs off the loop (it execs terminal-notifier -diagnose, which may take
+	// up to its 10 s limit) so a slow answer never delays a banner;
+	// checking is true while one runs.
+	notifierCheck chan string
+	checking      bool
 }
 
 // Open takes the lock and restores the last snapshot. It does not touch the
@@ -216,6 +223,7 @@ func (d *Daemon) Step(ctx context.Context) error {
 	d.logChanges(now, cs)
 	d.crashAt("folded")
 	edits := d.pol.Edits()
+	d.notifierHealth(now)
 	d.pol.Handle(cs, d.engine.Session, now)
 	d.pol.Tick(d.engine.Session, now)
 	if !now.Before(d.lastHealth.Add(HealthEvery)) {

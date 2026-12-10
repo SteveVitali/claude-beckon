@@ -92,13 +92,16 @@ const (
 	OK   Status = "ok"
 	Warn Status = "warn"
 	Fail Status = "FAIL"
+	// Note is information, never a problem: the other notification
+	// sources on the machine (S-5), the terminal's own status (REQ-B-2).
+	Note Status = "info"
 )
 
 // Finding is one doctor check with its evidence.
 type Finding struct {
-	Check    string
-	Status   Status
-	Evidence string
+	Check    string `json:"check"`
+	Status   Status `json:"status"`
+	Evidence string `json:"evidence"`
 }
 
 // Mode is which of a step's halves a report ran.

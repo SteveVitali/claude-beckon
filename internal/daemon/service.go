@@ -306,6 +306,25 @@ func (s Service) Start() (string, error) {
 	return "loaded and started " + Label, nil
 }
 
+// Restart restarts the service's daemon (`launchctl kickstart -k`): doctor
+// --fix's remedy for a daemon that holds the lock but stopped touching its
+// heartbeat (REQ-CL-8).
+func (s Service) Restart() (string, error) {
+	if r, ok := s.unsupported(); ok {
+		return "", errors.New(r)
+	}
+	if up, pid := s.loaded(BrewLabel); up {
+		return "", fmt.Errorf("the daemon is Homebrew's service %s (pid %d): run `brew services restart claude-beckon`", BrewLabel, pid)
+	}
+	if up, _ := s.loaded(Label); !up {
+		return "", errors.New("the daemon was not started by the service " + Label + ": stop it, then run `claude-beckon daemon start`")
+	}
+	if out, err := s.Launchctl("kickstart", "-k", s.target(Label)); err != nil {
+		return "", fmt.Errorf("launchctl kickstart -k: %s", msg(out, err))
+	}
+	return "restarted " + Label, nil
+}
+
 // ErrBrewManaged is Stop's refusal while Homebrew's service runs the daemon.
 var ErrBrewManaged = errors.New("the daemon is Homebrew's service " + BrewLabel + ": run `brew services stop claude-beckon`")
 

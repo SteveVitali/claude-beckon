@@ -16,8 +16,19 @@ import (
 // file of every existing config dir must still hold beckon's handlers. A file
 // that lost them gets one health banner a day (REQ-PO-6), in group
 // beckon.health.
+//
+// The same pass asks the notifier whether its banners reach the screen with
+// their click action (notify.Checker), off the loop; notifierHealth applies
+// the answer on a later step.
 func (d *Daemon) checkHooks(now time.Time) {
 	d.lastHealth = now
+	if c, ok := d.opt.Notifier.(notify.Checker); ok && !d.checking {
+		if d.notifierCheck == nil {
+			d.notifierCheck = make(chan string, 1)
+		}
+		d.checking = true
+		go func(ch chan<- string) { ch <- c.Check() }(d.notifierCheck)
+	}
 	if d.opt.Exe == "" {
 		return
 	}
@@ -25,6 +36,21 @@ func (d *Daemon) checkHooks(now time.Time) {
 		b := notify.Banner{Title: "claude-beckon", Subtitle: "Hooks missing",
 			Body: "beckon's hooks are gone from " + f + "; run `claude-beckon init`"}
 		d.pol.Health("hooks "+f, b, now)
+	}
+}
+
+// notifierHealth applies a finished notifier check: terminal-notifier
+// missing, or not allowed to post, is one health banner a day (REQ-PO-6),
+// which the osascript fallback carries when terminal-notifier cannot
+// (REQ-C-12).
+func (d *Daemon) notifierHealth(now time.Time) {
+	select {
+	case p := <-d.notifierCheck:
+		d.checking = false
+		if p != "" {
+			d.pol.Health("notifier", notify.Banner{Title: "claude-beckon", Subtitle: "Notifications need you", Body: p}, now)
+		}
+	default:
 	}
 }
 

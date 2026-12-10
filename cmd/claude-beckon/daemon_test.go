@@ -42,7 +42,7 @@ func (l *launchd) run(args ...string) ([]byte, error) {
 	case "bootout":
 		delete(l.loaded, label(1))
 	case "kickstart":
-		l.loaded[label(1)] = 901
+		l.loaded[label(len(args)-1)] = 901
 	}
 	return nil, nil
 }
