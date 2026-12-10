@@ -45,3 +45,5 @@ REQ-C-10, REQ-C-9, REQ-CL-7, REQ-CL-9, REQ-PL-2
 
 ## Notes
 - The GNOME check may run after merge as a DEFERRALS row owned by the operator.
+
+> Amended 2026-12-10: A-3, A-4, A-7, spec v1.1 (manifest § Spec amendments applied; operator approval, LEDGER GATE DECISIONS 2026-12-10T21:17:22Z): REQ-C-10 and REQ-PL-2 add that an AppArmor-confined `notify-send` (Ubuntu ≥ 26.04) posts without actions while doctor prints the local override and the daemon's D-Bus client keeps actions (ADR-024 §4), so item 2 reads with that exception. REQ-F-9 adds Linux recognition of any `*.claude-beckon.service` unit that holds the daemon lock or ran the last daemon, and Appendix D gains `homebrew.claude-beckon.service` (ADR-026, ADR-027), for item 3's systemd step. REQ-CL-7 step 6 is now one `notify --test` banner for the terminal running `init`, with doctor reporting each other terminal's Automation state (ADR-029), for item 4's audit.

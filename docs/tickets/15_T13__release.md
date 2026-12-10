@@ -51,3 +51,5 @@ REQ-CL-10, REQ-E-1, REQ-F-1, REQ-F-5, REQ-F-6, REQ-PL-1, REQ-PL-4, REQ-PR-9, REQ
 
 ## Notes
 - Production mutations: the tag, the GitHub release and the tap commit happen only on the operator's explicit words (HUMAN-H1 records them).
+
+> Amended 2026-12-10: A-4, A-5, spec v1.1 (manifest § Spec amendments applied; operator approval, LEDGER GATE DECISIONS 2026-12-10T21:17:22Z): REQ-F-9 now names the labels the formula pins with the service `name` DSL, `homebrew.mxcl.claude-beckon` (macOS) and `homebrew.claude-beckon` (Linux, `homebrew.claude-beckon.service`), which Appendix D reserves (ADR-026, ADR-027). REQ-CL-10 now reads "The README lists at least:" with the ADR-026 §7 superset (`launchctl`, `systemctl --user`, `notify-send`, … ; `dbus-ids.json`, Homebrew's service files).

@@ -1,6 +1,21 @@
 # claude-beckon — product and systems design specification
 
-- **Status:** canonical 2026-12-09 — ratified by the operator (Q-1…Q-20 resolved; ledger O3) · v1.0
+- **Status:** canonical 2026-12-09 — ratified by the operator (Q-1…Q-20 resolved; ledger O3) · v1.1 (amended
+  2026-12-10, GATE-ACCEPT)
+- **v1.0 → v1.1 delta (GATE-ACCEPT amendments, decompose-spec amendment protocol):** the operator approved
+  A-1…A-8 of `docs/build/CAPSTONE_CLOSURE.md` §4 (closes D-CAP.1-1), so the text matches shipped behaviour:
+  - A-1: Ghostty focus is gated at ≥ 1.4, not 1.3 (§7 table REQ-D-3, §15.2; ADR-022 §3);
+  - A-2: menubar items run `focus --banner <banner key>`, not `focus --key` (REQ-UI-6, §3.1 diagram; ADR-023 §6);
+  - A-3: an AppArmor-confined `notify-send` posts without actions (REQ-C-10, REQ-PL-2; ADR-024 §4);
+  - A-4: the formula pins both Homebrew service labels; Linux recognises `*.claude-beckon.service` units; the
+    reserved-strings table gains `homebrew.claude-beckon.service` (REQ-F-9; ADR-026, ADR-027);
+  - A-5: the README's "what it touches" lists at least the spec's items (REQ-CL-10; ADR-026 §7);
+  - A-6: Terminal.app background attach opens a window, not a tab (REQ-D-4; ADR-018);
+  - A-7: `init` step 6 posts one test banner for its own terminal; doctor reports the rest (REQ-CL-7; ADR-029);
+  - A-8: §3.2 names the degraded-mode child as an `events.log` appender and adds `focus.json` (CAP.1 S6).
+
+  A-9 (REQ-CL-6: exit 0 for a lock-refused daemon under a service manager) was not adopted; exit 2 stays
+  (ADR-027). No requirement id is added, removed or renumbered.
 - **v0.2 → v1.0 delta (ratification):** Q-17 confirmed as written; the §16 scope approved; S-11, S-12 and
   REQ-PR-6 approved; quiet hours dropped (REQ-PO-11 withdrawn, Q-19). No other change.
 - **v0.1 → v0.2 delta, one paragraph:** folds in the fresh-context adversarial review (ledger O2; 20 findings,
@@ -298,7 +313,7 @@ child is silent (Q-12) and unattributed when its driver is detached (REQ-A-27).
    claude-beckon daemon run ── state engine (§2) ── policy (§5) ── delivery adapter (§6)
         │ state.json (atomic)                                         │ click: -execute / ActionInvoked
         ▼                                                             ▼
-   status · watch · menubar plugin · readout segment          claude-beckon focus --key <key> (§7)
+   status · watch · menubar plugin · readout segment          claude-beckon focus --banner <banner key> (§7)
 ```
 
 - **REQ-AR-1** One static Go binary provides every component; subcommands are the only entry points.
@@ -322,7 +337,8 @@ child is silent (Q-12) and unattributed when its driver is detached (REQ-A-27).
 |---|---|---|
 | `spool/` | hooks | one event file per hook event (REQ-A-25), deleted once folded |
 | `state.json` | daemon | snapshot: schema version, daemon pid/version/heartbeat, sessions (key, ids, kind, profile, config dir, pid, cwd, name, state, detail, timestamps, blocked info, subagents, background tasks, seen, mute, terminal identity, banner record, last-message snippet ≤ 1 KB) |
-| `events.log` | daemon | rotating ring (≤ 5 MB) of folded events and decisions, for `doctor` and bug reports |
+| `events.log` | daemon; degraded-mode child (appends only) | rotating ring (≤ 5 MB) of folded events and decisions, for `doctor` and bug reports *(v1.1: A-8)* |
+| `focus.json` | `focus` | the last click's ladder and script results *(v1.1: A-8)* |
 | `mutes.json` | daemon | per-key mutes/snoozes with expiry |
 | `heartbeat` | daemon | mtime touched every 5 s (degraded-mode check) |
 | `daemon.lock` | daemon | single-instance lock (REQ-F-7) |
@@ -485,7 +501,10 @@ A turn closed without `Stop` (Esc interrupt, usage-limit rejection) never posts 
 - **REQ-C-8** The daemon reconciles pending banners with `-list` on start.
 - **REQ-C-9** Linux delivery is native D-Bus from the daemon (`Notify` with `replaces_id` per session, focus on
   `ActionInvoked`); `notify-send` is the fallback.
-- **REQ-C-10** The Q-15 wording is corrected to libnotify ≥ 0.7.10 for `notify-send` actions.
+- **REQ-C-10** The Q-15 wording is corrected to libnotify ≥ 0.7.10 for `notify-send` actions. An
+  AppArmor-confined `notify-send` (Ubuntu ≥ 26.04) has no actions: beckon detects the confinement, posts without
+  actions, and doctor prints the local override; the daemon's own D-Bus client keeps actions. *(v1.1: A-3,
+  ADR-024 §4.)*
 - **REQ-F-8** The notifier binary path is configurable and auto-discovered (brew prefix, `~/Applications`,
   `/Applications`).
 - **REQ-C-11** terminal-notifier invocation (argv, no shell, REQ-AR-12):
@@ -516,12 +535,12 @@ A turn closed without `Stop` (Esc interrupt, usage-limit rejection) never posts 
 |---|---|---|---|
 | iTerm2 (`ITERM_SESSION_ID`, tty) | **REQ-D-2** first-class: UUID-keyed, `it2` on ≥ 3.7, AppleScript otherwise, < 1.5 s · **REQ-B-3** on ≥ 3.7, prefer `it2 session focus <uuid>` when `it2` is present | pane | verified on 3.6.5 (note 04) |
 | Terminal.app (tty) | **REQ-D-11** match the tab by tty, select it, raise the window, activate; AppleScript timeout ≤ 5 s | tab | verified (note 15) |
-| Ghostty (tty) | **REQ-D-3** version-gated (≥ 1.3), tty-keyed `focus` | pane | documented (note 04) |
+| Ghostty (tty) | **REQ-D-3** version-gated (≥ 1.4: terminals expose their tty from 1.4.0), tty-keyed `focus` *(v1.1: A-1, ADR-022)* | pane | documented (note 04) |
 | tmux (`TMUX`, `TMUX_PANE`) | **REQ-D-13** `switch-client -c <most recent client_tty> -t <TMUX_PANE>` on the session's socket, then focus the outer terminal by `client_tty`; with no client, open an attach tab | pane | documented, unverified: the capability matrix may add `select-pane -t %N` (note 16; v0.2 R20) |
 | WezTerm (`WEZTERM_PANE`) | **REQ-D-14** `activate-pane --pane-id $WEZTERM_PANE`, then app activate | pane | documented (note 17) |
 | kitty (`KITTY_WINDOW_ID`, `KITTY_LISTEN_ON`) | **REQ-D-15** `kitten @ --to $KITTY_LISTEN_ON focus-window --match id:$KITTY_WINDOW_ID`, or app activate when there's no socket; `doctor` explains the kitty.conf requirement | pane | documented (note 17) |
 | Zed / VS Code / Cursor / Warp | **REQ-D-16** for editor terminals (`TERM_PROGRAM` ∈ {zed, vscode} or the editor bundle id), open the project dir with the editor's CLI at window level, else app activate | window | Zed env checked (note 18) |
-| Background session (job id) | **REQ-D-4** / **REQ-D-9** (S-7): focus the existing attach client's tab if the registry shows it watched; otherwise open `claude attach <jobId>` in a new tab of the main terminal, through `claude-as <profile>` when applicable | tab | verified (note 13) |
+| Background session (job id) | **REQ-D-4** / **REQ-D-9** (S-7): focus the existing attach client's tab if the registry shows it watched; otherwise open `claude attach <jobId>` in a new tab (iTerm2) or window (Terminal.app, which cannot script a new tab without Accessibility) of the main terminal, through `claude-as <profile>` when applicable *(v1.1: A-6, ADR-018)* | tab | verified (note 13) |
 | Headless | none | — | Q-12 |
 | unknown | GUI-ancestor app activate (PPID walk to the first app bundle), else no-op | app | — |
 
@@ -570,8 +589,9 @@ A turn closed without `Stop` (Esc interrupt, usage-limit rejection) never posts 
 ### 8.4 Menubar (SwiftBar/xbar plugin)
 - **REQ-UI-6** `claude-beckon menubar install [--app swiftbar|xbar]` writes a plugin script into the app's plugin
   directory. The script calls `claude-beckon status --json` and renders the counts in the bar, plus one menu item
-  per session that runs `claude-beckon focus --key …` on click. `menubar uninstall` removes it. beckon never
-  installs SwiftBar/xbar itself; `doctor` says whether one is present.
+  per session that runs `claude-beckon focus --banner <banner key>` on click (the CLI keeps `--key`, REQ-CL-4).
+  `menubar uninstall` removes it. beckon never installs SwiftBar/xbar itself; `doctor` says whether one is present.
+  *(v1.1: A-2, ADR-023 §6.)*
 
 ### 8.5 In-tab status
 Deferred past v1 (ledger B3 dropped; Q-11 judgement: no tab-status writes in v1).
@@ -667,7 +687,8 @@ line_when_idle = ""             # text --line prints when nothing needs attentio
   3. Write beckon's handlers (REQ-CL-1) without touching any other key.
   4. Install and start the daemon service (REQ-F-7).
   5. Bootstrap the notifier (REQ-C-5).
-  6. Pre-flight Automation for the terminals that host live sessions, by running `notify --test`.
+  6. Post one `notify --test` banner for the terminal running `init`. doctor reports each other terminal's
+     Automation state (REQ-D-12). *(v1.1: A-7, ADR-029.)*
 - **REQ-C-5** `init`/`doctor --fix` registers the notifier bundle with LaunchServices when it's unregistered, then
   runs `notify --test` so the permission prompt appears while the operator is watching. [Q-18: automatic;
   registration only, never modifying the bundle.]
@@ -702,11 +723,14 @@ line_when_idle = ""             # text --line prints when nothing needs attentio
   - never restores a backup over newer content; it prints the `cp` line instead, like claude-readout.
 
 ### 11.4 What it touches (README section)
-- **REQ-CL-10** The README lists exactly:
+- **REQ-CL-10** The README lists at least: *(v1.1: A-5, ADR-026 §7)*
   - writes: beckon's handlers in `settings.json` (backed up once), the LaunchAgent plist / systemd unit, the state
-    and config dirs, the optional menubar plugin file, LaunchServices registration of the notifier bundle;
+    and config dirs, the optional menubar plugin file, LaunchServices registration of the notifier bundle, and
+    (ADR-026 §7) the Linux state file `dbus-ids.json` and Homebrew's own service files;
   - runs: `terminal-notifier`, `osascript`, `lsregister`, `ioreg` (fallback), and `it2` / `tmux` / `wezterm` /
-    `kitten` / `zed` / `code` / `claude attach` / `claude-as` when focusing;
+    `kitten` / `zed` / `code` / `claude attach` / `claude-as` when focusing, and (ADR-026 §7) `launchctl`,
+    `systemctl --user`, `notify-send`, `cursor`, `open`, `lsappinfo`, `ps`, `plutil`, `defaults`, and `$EDITOR`
+    for `config edit`;
   - reads: `<cfg>/sessions/*.json`, `claude agents --json`, the process table, the hook payloads.
 
   It also states: no network, no telemetry, and no Claude Code setting other than hooks is touched.
@@ -718,7 +742,8 @@ line_when_idle = ""             # text --line prints when nothing needs attentio
 - **REQ-PL-1** macOS 14+ on arm64 and amd64 is first-class: every adapter in §6–§7, launchd, and the CI test matrix.
   Verified on 14.4 (operator's machine).
 - **REQ-PL-2** Linux is tier-2 [Q-15 as corrected by S-10]:
-  - D-Bus notifier with click (REQ-C-9), `notify-send` fallback (actions with libnotify ≥ 0.7.10);
+  - D-Bus notifier with click (REQ-C-9), `notify-send` fallback (actions with libnotify ≥ 0.7.10;
+    none when AppArmor confines it, REQ-C-10; v1.1: A-3);
   - `systemd --user` service;
   - focus via tmux / kitty / WezTerm, else none; no X11/Wayland window raising;
   - core + adapters CI-tested on Linux, plus one manual GNOME check per release.
@@ -759,9 +784,11 @@ line_when_idle = ""             # text --line prints when nothing needs attentio
 - **REQ-F-7** The LaunchAgent label is the same for `brew services` and `init`; `doctor` detects either and refuses
   to run two daemons. *(Superseded by REQ-F-9, S-13: Homebrew names its service `homebrew.mxcl.<formula>`.)*
 - **REQ-F-9** Two service labels exist. `init` installs a LaunchAgent labelled `com.claude-beckon.daemon`, while
-  `brew services` uses Homebrew's generated `homebrew.mxcl.claude-beckon` (Homebrew `service.rb`). `doctor` and the
-  daemon lock (REQ-AR-7) detect both and refuse to run two daemons, and `init` declines to install its own agent
-  while the brew service is loaded. *(v0.2: R3.)*
+  `brew services` uses `homebrew.mxcl.claude-beckon` (macOS) and `homebrew.claude-beckon` (Linux,
+  `homebrew.claude-beckon.service`), which the formula pins with the service `name` DSL. `doctor` and the daemon
+  lock (REQ-AR-7) detect both and refuse to run two daemons, and `init` declines to install its own agent while the
+  brew service is loaded. On Linux, init and doctor recognise any unit named `*.claude-beckon.service` that holds
+  the daemon lock, or that ran the last daemon. *(v0.2: R3; v1.1: A-4, ADR-026, ADR-027.)*
 - **REQ-F-5** Ships a SKILL.md so an agent can drive `doctor` / `init` / `status` conversationally.
 - **REQ-PL-4** Release artefacts: darwin and linux × amd64 and arm64 tarballs with checksums; a curl `install.sh`
   that verifies the checksum (like claude-readout); `go install` reports `dev`. A Windows zip is built but not
@@ -786,7 +813,7 @@ line_when_idle = ""             # text --line prints when nothing needs attentio
 12. Headless children launched without detaching (REQ-A-27).
 
 ### 15.2 To verify in the capability matrix
-- Ghostty 1.3 focus.
+- Ghostty 1.4 focus. *(v1.1: A-1.)*
 - tmux `switch-client` with an outer terminal.
 - WezTerm window raising.
 - kitty with a socket.
@@ -1085,7 +1112,7 @@ Fixtures: `testdata/traces/{S0,S0b,S1,S1b,S2,S3,S4,I1-interactive,I2-crash,B1-bg
 |---|---|
 | Binary | `claude-beckon` |
 | Hook handler | `<abs path>/claude-beckon` + args `["hook"]` |
-| LaunchAgent label / systemd unit | `com.claude-beckon.daemon` (from `init`), plus Homebrew's `homebrew.mxcl.claude-beckon` (from `brew services`) / `claude-beckon.service` (REQ-F-9) |
+| LaunchAgent label / systemd unit | `com.claude-beckon.daemon` / `claude-beckon.service` (from `init`, macOS / Linux), plus Homebrew's `homebrew.mxcl.claude-beckon` / `homebrew.claude-beckon.service` (from `brew services`, macOS / Linux, pinned by the formula's `name` DSL) (REQ-F-9; v1.1: A-4) |
 | Banner groups (= banner keys) | `beckon.<12 hex>` per session; `beckon.digest`; `beckon.health` |
 | Command files | `spool/cmd-<unixnano>-<pid>.json` (REQ-AR-11) |
 | State dir | `${XDG_STATE_HOME:-~/.local/state}/claude-beckon/` |

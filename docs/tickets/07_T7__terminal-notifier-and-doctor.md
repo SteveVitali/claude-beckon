@@ -53,3 +53,5 @@ REQ-B-2, REQ-C-3, REQ-C-4, REQ-C-5, REQ-C-6, REQ-C-7, REQ-C-8, REQ-C-11, REQ-C-1
 
 ## Notes
 - The live ACs use the operator's machine. Sandbox sessions only (`claude --settings`, `/private/tmp`); never the live `settings.json`.
+
+> Amended 2026-12-10: A-7, spec v1.1 (manifest § Spec amendments applied; operator approval, LEDGER GATE DECISIONS 2026-12-10T21:17:22Z): REQ-CL-7 step 6 in §11.1 is now "Post one `notify --test` banner for the terminal running `init`. doctor reports each other terminal's Automation state (REQ-D-12)." (ADR-029). The REQ-C-5 bootstrap this ticket built is that step.

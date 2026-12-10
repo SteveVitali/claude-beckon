@@ -56,3 +56,5 @@ REQ-A-2, REQ-A-6, REQ-A-23, REQ-A-24, REQ-A-25, REQ-AR-4, REQ-CL-2, REQ-CL-3, RE
 - Owns the `internal/proc` API (pid, start time, tty, ancestry via sysctl), used by T4, T8 and T9.
 - Owns the spool file schema (`{v:1, ts, agent, payload, enrich:{…}}`), which T4 and T6 consume; changing it later needs an ADR.
 - Spike sources to port: `/private/tmp/beckon-spike/{capture.py,sampler.py,run.sh,hookstub/main.go}` on the operator's machine (scratch; re-confirm presence, otherwise rebuild from `docs/research/08_hook-event-traces.md` § Method and `docs/research/10_hook-overhead-and-delivery.md`).
+
+> Amended 2026-12-10: A-8, spec v1.1 (manifest § Spec amendments applied; operator approval, LEDGER GATE DECISIONS 2026-12-10T21:17:22Z): the §3.2 state-dir table this ticket loads now names the degraded-mode child as an appender of `events.log` (appends only) and adds `focus.json` (writer `focus`). The ticket's own spool scope is unchanged.
