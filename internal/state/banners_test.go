@@ -31,8 +31,19 @@ var goldenBanners = map[string][]string{
 	"P4-failed-background-task": nil,
 	"P5-headless-child":         nil,
 	"I2-crash":                  {"error: Exited unexpectedly"},
-	// A background session posts like an interactive one (REQ-PO-9).
-	"B1-bg": {"blocked: Needs your permission · Bash", "done: Finished · 2m · all background work done"},
+	// T9's interactive fixtures (D-T4-1…D-T4-5). The elicitation's banner
+	// is first the registry's question, then, once elicitation_dialog names
+	// the block, replaced by the MCP one. The crons and monitor turns are
+	// under min_turn, so they post nothing.
+	"I3-plan-approval":          {"blocked: Plan ready for approval"},
+	"I4-mcp-elicitation":        {"blocked: Asked you a question", "blocked: Needs input (MCP)"},
+	"I5-loop-crons":             nil,
+	"I6-monitor":                nil,
+	"I7-stopfailure-rate-limit": {"error: Turn failed · rate_limit"},
+	// A background session posts like an interactive one (REQ-PO-9); its
+	// turn ended with the shell in flight after 2 min (REQ-PO-3, T9).
+	"B1-bg": {"blocked: Needs your permission · Bash", "done: Turn ended · 1 shell still running · 2m",
+		"done: Finished · 2m · all background work done"},
 	// AC1: the permission after its grace, finished for the two episodes of
 	// min_turn or more (I2 32 s, I5 44 s; not I1 1 s, I3 22 s, I4 3 s and
 	// 28 s), the question, and nothing for the interrupted turn (I7).
@@ -115,19 +126,20 @@ func TestGoldenI1Banners(t *testing.T) {
 	if strings.Join(got, "\n") != strings.Join(want, "\n") {
 		t.Errorf("I1 calls\n got: %q\nwant: %q", got, want)
 	}
-	// With min_turn 0 every Stop-closed episode finishes, and still nothing
-	// posts for I7: its turn was closed by the registry, not by a Stop.
+	// With min_turn 0 every Stop-closed episode finishes, I5's Stop with
+	// its shell in flight posts "Turn ended" too (REQ-PO-3), and still
+	// nothing posts for I7: its turn was closed by the registry, not by a Stop.
 	cfg := config.Defaults().Notify
 	cfg.MinTurn = 0
 	fake, _ := replayBanners(t, dir, cfg)
 	var dones int
 	for _, b := range fake.Posts() {
-		if b.Kind == notify.KindDone {
+		if b.Kind == notify.KindDone && strings.HasPrefix(b.Subtitle, "Finished") {
 			dones++
 		}
 	}
-	if n := len(fake.Posts()); dones != 6 || n != 8 {
-		t.Errorf("min_turn 0: %d finished of %d banners, want 6 (I1, I2, I3, I4 twice, I5) of 8, none for I7: %q",
+	if n := len(fake.Posts()); dones != 6 || n != 9 {
+		t.Errorf("min_turn 0: %d finished of %d banners, want 6 (I1, I2, I3, I4 twice, I5) and I5's turn-ended of 9, none for I7: %q",
 			dones, n, bannerList(fake))
 	}
 }

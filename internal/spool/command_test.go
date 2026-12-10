@@ -85,4 +85,12 @@ func TestCommandValidation(t *testing.T) {
 	if !ValidBanner("beckon.0123456789ab") || ValidBanner("beckon.0123456789a") {
 		t.Error("ValidBanner")
 	}
+	// a digest click clears the digest through the daemon (REQ-PO-8); only
+	// clear-banner may name it
+	if _, err := WriteCommand(dir, Command{Cmd: CmdClearBanner, Banner: "beckon.digest"}, time.Now(), 1); err != nil {
+		t.Errorf("clear-banner beckon.digest refused: %v", err)
+	}
+	if _, err := WriteCommand(dir, Command{Cmd: CmdMute, Banner: "beckon.digest"}, time.Now(), 1); err == nil {
+		t.Error("mute beckon.digest accepted")
+	}
 }

@@ -7,22 +7,16 @@ import "github.com/spf13/cobra"
 // tickets fill in RunE without restructuring it. Until then a stub exits 2
 // (REQ-CL-5). The hook is real (hook.go), and so are init and uninstall
 // (init.go), status (status.go), daemon (daemon.go), notify (notify.go),
-// doctor (doctor.go) and focus (focus.go).
+// doctor (doctor.go), focus (focus.go) and mute, unmute and snooze (mute.go).
 func stubCommands() []*cobra.Command {
 	watch := stub("watch", "Live full-screen view of every session")
-
-	mute := stub("mute SESSION", "Stop notifications for a session")
-	mute.Flags().String("for", "", "unmute automatically after this long, e.g. 2h")
-	unmute := stub("unmute SESSION", "Resume notifications for a session")
-	snooze := stub("snooze SESSION", "Silence a session until its state next changes")
-	snooze.Flags().String("for", "", "snooze for at most this long, e.g. 30m")
 
 	menubar := group("menubar", "Install or remove the SwiftBar/xbar menubar plugin")
 	menubarInstall := stub("install", "Write the plugin into the menubar app's plugin folder")
 	menubarInstall.Flags().String("app", "", "swiftbar or xbar (default: the one installed)")
 	menubar.AddCommand(menubarInstall, stub("uninstall", "Remove the plugin"))
 
-	return []*cobra.Command{watch, mute, unmute, snooze, menubar}
+	return []*cobra.Command{watch, menubar}
 }
 
 type stubOpt func(*cobra.Command)

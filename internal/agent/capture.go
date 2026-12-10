@@ -35,3 +35,10 @@ type HookCapturer interface {
 	// an error saying why.
 	CaptureHook(raw []byte, env paths.Env) (Capture, error)
 }
+
+// CriticalEvents is implemented by a HookCapturer whose agent has events
+// degraded mode posts for while the daemon is down (REQ-AR-10): a
+// permission request and the end of a turn.
+type CriticalEvents interface {
+	Critical(payload json.RawMessage) bool
+}

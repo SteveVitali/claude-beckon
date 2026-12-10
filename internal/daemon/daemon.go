@@ -27,6 +27,7 @@ import (
 	"github.com/SteveVitali/claude-beckon/internal/config"
 	"github.com/SteveVitali/claude-beckon/internal/notify"
 	"github.com/SteveVitali/claude-beckon/internal/policy"
+	"github.com/SteveVitali/claude-beckon/internal/presence"
 	"github.com/SteveVitali/claude-beckon/internal/proc"
 	"github.com/SteveVitali/claude-beckon/internal/spool"
 	"github.com/SteveVitali/claude-beckon/internal/state"
@@ -37,6 +38,9 @@ import (
 const (
 	HeartbeatEvery = 5 * time.Second
 	HealthEvery    = 10 * time.Minute
+	// WakeGap is the wall-clock jump between two steps that means the
+	// machine slept (REQ-AR-8).
+	WakeGap = 30 * time.Second
 	// scanEvery is the fallback spool scan behind kqueue/inotify (REQ-AR-5).
 	scanEvery = time.Second
 )
@@ -51,7 +55,14 @@ type Options struct {
 	// Notifier delivers banners; CLAUDE_BECKON_NO_NOTIFY replaces it with
 	// notify.None.
 	Notifier notify.Notifier
+	// Suppress is the post-time presence check (REQ-D-6) and Presence the
+	// seen poll (REQ-D-7, REQ-D-19); presence.Checker is both. nil: none.
 	Suppress policy.Suppressor
+	Presence Looker
+	// Usage reads the process's resource use, logged to events.log as
+	// "usage" once started and at a clean stop, so its budget (REQ-PR-6) can
+	// be read off a running daemon; nil logs none.
+	Usage func() any
 	// Alive is the liveness check; nil is proc.Alive.
 	Alive func(pid int, start time.Time) bool
 	// Now is the clock; nil is time.Now.
@@ -68,6 +79,12 @@ type Options struct {
 
 	// crash, set by tests, is called at each durability point of a step.
 	crash func(point string)
+}
+
+// Looker answers the seen poll: which of these sessions the operator is
+// looking at now.
+type Looker interface {
+	Looking(ss []state.Session, now time.Time) []string
 }
 
 // Daemon is one running daemon.
@@ -95,7 +112,7 @@ type Daemon struct {
 	applied []string
 	dirty   bool
 
-	lastPoll, lastAgents, lastBeat, lastHealth, lastCfg time.Time
+	lastPoll, lastAgents, lastBeat, lastHealth, lastCfg, lastSeen, lastStep time.Time
 
 	// notifierCheck carries the result of the notifier's health check, which
 	// runs off the loop (it execs terminal-notifier -diagnose, which may take
@@ -103,6 +120,16 @@ type Daemon struct {
 	// checking is true while one runs.
 	notifierCheck chan string
 	checking      bool
+	// seen carries the seen poll's answer, read off the loop like the
+	// notifier check (each read may take ~0.7 s); looking is true while
+	// one runs.
+	seen    chan seenPoll
+	looking bool
+}
+
+type seenPoll struct {
+	at   time.Time
+	keys []string
 }
 
 // Open takes the lock and restores the last snapshot. It does not touch the
@@ -159,8 +186,9 @@ func Open(opt Options) (*Daemon, error) {
 	}
 	d.src = &state.Sources{Engine: d.engine}
 	d.pol = policy.New(policy.Options{Notify: cfg.Notify, Notifier: d.opt.Notifier, Suppress: opt.Suppress,
-		Seen: func(key string, at time.Time) []state.Change { return d.engine.Seen(key, at, state.SeenPresence) },
-		Log:  func(dec policy.Decision) { d.log.write(opt.Now(), "decision", dec) }}, psnap)
+		Seen:  func(key string, at time.Time) []state.Change { return d.engine.Seen(key, at, state.SeenPresence) },
+		Muted: d.muted,
+		Log:   func(dec policy.Decision) { d.log.write(opt.Now(), "decision", dec) }}, psnap)
 	if d.mutes, err = store.ReadMutes(store.MutesPath(opt.StateDir)); err != nil {
 		d.fail("mutes.json not restored: %v", err)
 	}
@@ -169,6 +197,7 @@ func Open(opt Options) (*Daemon, error) {
 
 // Close writes a final snapshot and releases the lock.
 func (d *Daemon) Close() error {
+	d.usage(d.opt.Now(), "stop")
 	err := d.write(d.opt.Now())
 	if rerr := d.lock.Release(); err == nil {
 		err = rerr
@@ -196,10 +225,10 @@ func (d *Daemon) Start(ctx context.Context) error {
 		d.fail("list the notifier's banners: %v", err)
 	}
 	d.pol.Reconcile(listed, d.engine.Sessions(), now)
-	d.pol.Handle(cs, d.engine.Session, now)
-	d.pol.Tick(d.engine.Session, now)
+	d.endSnoozes(cs)
+	d.pol.Step(cs, d.engine.Session, now)
 	d.checkHooks(now)
-	d.dirty = true
+	d.dirty, d.lastStep, d.lastSeen = true, now, now
 	return d.commit(now)
 }
 
@@ -208,24 +237,48 @@ func (d *Daemon) Start(ctx context.Context) error {
 // make it all durable.
 func (d *Daemon) Step(ctx context.Context) error {
 	now := d.opt.Now()
+	// wall clock, not the monotonic one: that stops while the machine sleeps
+	wake := !d.lastStep.IsZero() && now.Round(0).Sub(d.lastStep.Round(0)) > WakeGap
+	if wake {
+		d.log.write(now, "wake", map[string]string{"gap": now.Round(0).Sub(d.lastStep.Round(0)).Round(time.Second).String()})
+	}
+	d.lastStep = now
 	d.reload(now)
 	cs := d.fold(now)
-	if !now.Before(d.lastPoll.Add(d.cfg.Sources.RegistryPoll)) {
-		cs = append(cs, d.src.PollRegistry(now)...)
-		d.lastPoll = now
-	}
-	if !now.Before(d.lastAgents.Add(d.agentsEvery())) {
+	switch {
+	case wake: // a full reconciliation before any banner (REQ-AR-8)
 		d.discover()
-		cs = append(cs, d.src.Reconcile(ctx, now)...)
-		d.lastAgents = now
+		cs = append(cs, d.src.Seed(ctx, now)...)
+		cs = append(cs, d.engine.CheckLiveness(now)...)
+		d.lastPoll, d.lastAgents = now, now
+	default:
+		if !now.Before(d.lastPoll.Add(d.cfg.Sources.RegistryPoll)) {
+			cs = append(cs, d.src.PollRegistry(now)...)
+			d.lastPoll = now
+		}
+		if !now.Before(d.lastAgents.Add(d.agentsEvery())) {
+			d.discover()
+			cs = append(cs, d.src.Reconcile(ctx, now)...)
+			d.lastAgents = now
+		}
 	}
 	cs = append(cs, d.engine.Tick(now)...)
+	cs = append(cs, d.seenPoll(now)...)
 	d.logChanges(now, cs)
 	d.crashAt("folded")
 	edits := d.pol.Edits()
 	d.notifierHealth(now)
-	d.pol.Handle(cs, d.engine.Session, now)
-	d.pol.Tick(d.engine.Session, now)
+	if wake {
+		listed, err := d.opt.Notifier.List()
+		if err != nil {
+			d.fail("list the notifier's banners: %v", err)
+		}
+		d.pol.Reconcile(listed, d.engine.Sessions(), now)
+	}
+	// everything deferred across a sleep posts in this one call (Step
+	// flushes once), so it meets the storm guard together (REQ-AR-8, REQ-PO-8)
+	d.endSnoozes(cs)
+	d.pol.Step(cs, d.engine.Session, now)
 	if !now.Before(d.lastHealth.Add(HealthEvery)) {
 		d.checkHooks(now)
 	}
@@ -444,6 +497,9 @@ func (d *Daemon) Next() time.Time {
 	note(d.lastPoll.Add(d.cfg.Sources.RegistryPoll))
 	note(d.lastAgents.Add(d.agentsEvery()))
 	note(d.lastHealth.Add(HealthEvery))
+	if d.opt.Presence != nil {
+		note(d.lastSeen.Add(presence.SeenEvery))
+	}
 	if t, ok := d.engine.Due(); ok {
 		note(t)
 	}
@@ -460,6 +516,7 @@ func (d *Daemon) Run(ctx context.Context) error {
 		d.lock.Release()
 		return err
 	}
+	d.usage(d.opt.Now(), "started")
 	wake, stop, err := watch(d.spoolDir)
 	if err != nil {
 		d.fail("watch the spool (scanning every %s instead): %v", scanEvery, err)
@@ -482,10 +539,92 @@ func (d *Daemon) Run(ctx context.Context) error {
 	}
 }
 
+// usage logs the process's resource use at this point (REQ-PR-6).
+func (d *Daemon) usage(now time.Time, at string) {
+	if d.opt.Usage != nil {
+		d.log.write(now, "usage", map[string]any{"at": at, "usage": d.opt.Usage()})
+	}
+}
+
+// logChanges records the changes, their times in UTC (registry readings
+// arrive in the local zone).
 func (d *Daemon) logChanges(now time.Time, cs []state.Change) {
 	for _, c := range cs {
+		c.At = c.At.UTC()
 		d.log.write(now, "change", c)
 	}
+}
+
+// muted is the policy's mute check (REQ-PO-10): a mute or snooze on the
+// session's banner key that has not expired.
+func (d *Daemon) muted(s state.Session, now time.Time) bool {
+	m, ok := d.mutes.Mutes[s.Banner]
+	return ok && m.Active(now)
+}
+
+// endSnoozes ends each snooze at its session's next state change after it
+// was asked for (REQ-PO-10), before the policy acts on the change: the
+// change's own banner is no longer snoozed.
+func (d *Daemon) endSnoozes(cs []state.Change) {
+	for _, c := range cs {
+		b := state.BannerKey(c.Key)
+		if m, ok := d.mutes.Mutes[b]; ok && m.Snooze && c.From != c.To && c.At.After(m.Since) {
+			delete(d.mutes.Mutes, b)
+			d.mutesDirty, d.dirty = true, true
+			d.log.write(d.opt.Now(), "command", map[string]string{"snooze-ended": b, "by": string(c.Cause)})
+		}
+	}
+}
+
+// seenPoll is REQ-D-7/REQ-D-19: every presence.SeenEvery it asks, off the
+// loop, which sessions waiting on the operator — done or error, or blocked
+// with a banner showing — are in front of an active operator, and marks the
+// answered ones seen on a later step.
+func (d *Daemon) seenPoll(now time.Time) []state.Change {
+	if d.opt.Presence == nil {
+		return nil
+	}
+	var cs []state.Change
+	select {
+	case r := <-d.seen:
+		d.looking = false
+		for _, k := range r.keys {
+			if s, ok := d.engine.Session(k); ok && seenCandidate(s, d.pol) {
+				cs = append(cs, d.engine.Seen(k, r.at, state.SeenPresence)...)
+			}
+		}
+	default:
+	}
+	if d.looking || now.Round(0).Sub(d.lastSeen.Round(0)) < presence.SeenEvery {
+		return cs
+	}
+	d.lastSeen = now
+	var cand []state.Session
+	for _, s := range d.engine.Sessions() {
+		if seenCandidate(s, d.pol) {
+			cand = append(cand, s)
+		}
+	}
+	if len(cand) == 0 {
+		return cs
+	}
+	if d.seen == nil {
+		d.seen = make(chan seenPoll, 1)
+	}
+	d.looking = true
+	go func(ch chan<- seenPoll, p Looker) { ch <- seenPoll{now, p.Looking(cand, now)} }(d.seen, d.opt.Presence)
+	return cs
+}
+
+func seenCandidate(s state.Session, pol *policy.Policy) bool {
+	switch s.State {
+	case state.Done, state.Error:
+		return !s.Seen && s.Kind == agent.Interactive
+	case state.Blocked:
+		r, ok := pol.Banner(s.Key)
+		return ok && !r.Suppressed && s.Kind == agent.Interactive
+	}
+	return false
 }
 
 func (d *Daemon) crashAt(point string) {

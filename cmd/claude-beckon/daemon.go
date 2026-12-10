@@ -9,12 +9,16 @@ import (
 	"os"
 	"os/signal"
 	"syscall"
+	"time"
 
 	"github.com/spf13/cobra"
 
 	"github.com/SteveVitali/claude-beckon/internal/config"
 	"github.com/SteveVitali/claude-beckon/internal/daemon"
+	"github.com/SteveVitali/claude-beckon/internal/focus"
+	"github.com/SteveVitali/claude-beckon/internal/osa"
 	"github.com/SteveVitali/claude-beckon/internal/paths"
+	"github.com/SteveVitali/claude-beckon/internal/presence"
 )
 
 const daemonLong = "The daemon is the single writer behind beckon: it folds every hook event and\n" +
@@ -73,24 +77,36 @@ func (g *globals) service(exe string) daemon.Service {
 		StateDir: paths.StateDir(g.env, g.home), Env: env, Launchctl: g.launchctl}
 }
 
-func (g *globals) daemonRun(stderr io.Writer) error {
-	exe, err := g.executable()
-	if err != nil {
-		return err
-	}
+// daemonOptions is what `daemon run` opens the daemon with.
+func (g *globals) daemonOptions(exe string, stderr io.Writer) daemon.Options {
 	cfg, _ := g.loadConfig()
 	label, _ := paths.Lookup(g.env, "XPC_SERVICE_NAME") // set by launchd for its jobs
 	if label != daemon.Label && label != daemon.BrewLabel {
 		label = ""
 	}
 	n := g.delivery(cfg, exe)
-	d, err := daemon.Open(daemon.Options{
+	o := daemon.Options{
 		StateDir:   paths.StateDir(g.env, g.home),
 		LoadConfig: func() (config.Config, config.Report) { return g.loadConfig() },
 		Agents:     newAgents(g.agentOptions(cfg, exe)...),
 		Notifier:   n, Alive: g.alive, Now: g.now,
 		Exe: exe, Version: version, PID: os.Getpid(), Service: label, Stderr: stderr,
-	})
+	}
+	if p := g.presence(cfg); p != nil {
+		o.Suppress, o.Presence = p, p
+	}
+	if g.usage != nil {
+		o.Usage = func() any { return g.usage() }
+	}
+	return o
+}
+
+func (g *globals) daemonRun(stderr io.Writer) error {
+	exe, err := g.executable()
+	if err != nil {
+		return err
+	}
+	d, err := daemon.Open(g.daemonOptions(exe, stderr))
 	if errors.Is(err, daemon.ErrHeld) {
 		return refused(err)
 	}
@@ -199,10 +215,39 @@ func (g *globals) daemonStatus(out io.Writer, asJSON bool) error {
 	return nil
 }
 
+// presenceTimeout bounds one terminal presence read: a slow answer must not
+// hold a banner back long (REQ-PR-1).
+const presenceTimeout = 2 * time.Second
+
+// presence is the daemon's presence check (REQ-D-6, REQ-D-7, REQ-D-18):
+// iTerm2's and Terminal.app's current pane through AppleScript, HID idle and
+// the screen lock through ioreg. Only osGlobals sets the macOS tools, so no
+// test reads the machine's presence; nil elsewhere.
+func (g *globals) presence(cfg config.Config) *presence.Checker {
+	if g.mac == nil || g.goos != "darwin" || g.mac.ioreg == "" {
+		return nil
+	}
+	ioreg := g.mac.ioreg
+	return &presence.Checker{
+		Locate: focus.Presence{OSA: osa.Runner{Path: g.mac.osascript, Timeout: min(cfg.Focus.AppleScriptTimeout, presenceTimeout)}}.Locate,
+		Idle:   func() (time.Duration, error) { return presence.Idle(ioreg) },
+		Locked: func() (bool, error) { return presence.Locked(ioreg) },
+	}
+}
+
 // executable is the claude-beckon the service and hooks run.
 func (g *globals) executable() (string, error) {
 	if g.exe != "" {
 		return g.exe, nil
 	}
 	return selfPath()
+}
+
+// Usage is the daemon's resource use as events.log records it (REQ-PR-6):
+// CPU seconds of its own and of its finished children (ioreg, osascript,
+// terminal-notifier, `claude agents --json`), and its peak RSS in bytes.
+type Usage struct {
+	CPU         float64 `json:"cpu_s"`
+	ChildrenCPU float64 `json:"children_cpu_s"`
+	MaxRSS      int64   `json:"max_rss"`
 }

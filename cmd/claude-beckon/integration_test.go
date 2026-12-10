@@ -77,8 +77,10 @@ func fakeClaude() error {
 		last = ev.DT
 		cmd := exec.Command(bin, "hook")
 		cmd.Stdin = bytes.NewReader(ev.Payload)
+		// NO_NOTIFY: a hook that found the daemon's heartbeat stale would
+		// otherwise start degraded mode's poster from the real binary
 		cmd.Env = []string{"HOME=" + home, "PATH=/usr/bin:/bin", paths.EnvStateDir + "=" + os.Getenv(paths.EnvStateDir),
-			"CLAUDE_PID=" + strconv.Itoa(os.Getpid())}
+			"CLAUDE_PID=" + strconv.Itoa(os.Getpid()), "CLAUDE_BECKON_NO_NOTIFY=1"}
 		for k, v := range ev.Env {
 			if k != "CLAUDE_PID" && k != "HOME" && k != "PATH" {
 				cmd.Env = append(cmd.Env, k+"="+strings.ReplaceAll(v, "/Users/u", home))
@@ -223,11 +225,13 @@ func TestIntegrationFakeClaudeThroughHookIntoDaemon(t *testing.T) {
 			item += ": " + b.Subtitle
 		case strings.HasSuffix(b.Subtitle, "all background work done"):
 			item += " (all background work done)"
+		case strings.HasPrefix(b.Subtitle, "Turn ended"): // I5's Stop with its shell in flight (REQ-PO-3)
+			item += " (turn ended)"
 		}
 		got = append(got, item)
 	}
 	want := []string{"done", "blocked: Needs your permission · Bash", "done", "blocked: Asked you a question",
-		"done", "done", "done", "done (all background work done)"}
+		"done", "done", "done", "done (turn ended)", "done (all background work done)"}
 	if strings.Join(got, "|") != strings.Join(want, "|") {
 		t.Errorf("posts\n got %q\nwant %q", got, want)
 		for _, c := range fake.Calls() {

@@ -1,0 +1,4 @@
+{"children":[],"dt":0.126,"entrypoint":"cli","kind":"interactive","name":"session-1","pid":36134,"sessionId":"0bf313df-e24c-46ce-a193-32e95106b968","status":"idle","statusUpdatedAt":1796898233000,"waitingFor":null}
+{"children":["caffeinate"],"dt":7.069,"entrypoint":"cli","kind":"interactive","name":"session-1","pid":36134,"sessionId":"0bf313df-e24c-46ce-a193-32e95106b968","status":"busy","statusUpdatedAt":1796898240003,"waitingFor":null}
+{"children":["caffeinate"],"dt":7.339,"entrypoint":"cli","kind":"interactive","name":"session-1","pid":36134,"sessionId":"0bf313df-e24c-46ce-a193-32e95106b968","status":"waiting","statusUpdatedAt":1796898240072,"waitingFor":"permission prompt"}
+{"children":["caffeinate"],"dt":14.28,"entrypoint":"cli","kind":"interactive","name":"session-1","pid":36134,"sessionId":"0bf313df-e24c-46ce-a193-32e95106b968","status":"idle","statusUpdatedAt":1796898247143,"waitingFor":null}

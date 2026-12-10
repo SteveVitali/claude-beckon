@@ -121,6 +121,8 @@ type view struct {
 	why      string
 	// pending counts the commands the daemon has not applied (REQ-AR-11).
 	pending int
+	// held are the sessions the storm guard's digest stands for (REQ-PO-8).
+	held map[string]bool
 }
 
 func (g *globals) loadView(cfg config.Config) (view, error) {
@@ -131,7 +133,13 @@ func (g *globals) loadView(cfg config.Config) (view, error) {
 		snap, err := store.Read(store.Path(dir))
 		switch {
 		case err == nil:
-			return view{sessions: snap.Sessions, pending: pending(dir)}, nil
+			v := view{sessions: snap.Sessions, pending: pending(dir), held: map[string]bool{}}
+			if snap.Policy != nil {
+				for k, r := range snap.Policy.Banners {
+					v.held[k] = r.Digest
+				}
+			}
+			return v, nil
 		case errors.Is(err, store.ErrSchema):
 			return view{}, err // REQ-AR-3: refuse, never guess
 		}

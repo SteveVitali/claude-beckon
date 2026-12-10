@@ -51,6 +51,10 @@ var bannerKey = regexp.MustCompile(`^beckon\.[0-9a-f]{12}$`)
 // ValidBanner reports whether key is a session's banner key.
 func ValidBanner(key string) bool { return bannerKey.MatchString(key) }
 
+// digestKey is the storm guard's digest (notify.DigestKey, Appendix D): a
+// digest click clears it through the daemon (REQ-PO-8).
+const digestKey = "beckon.digest"
+
 // Validate checks a command against the schema.
 func (c *Command) Validate() error {
 	switch {
@@ -58,7 +62,7 @@ func (c *Command) Validate() error {
 		return fmt.Errorf("%w %d", ErrVersion, c.V)
 	case !slices.Contains(Verbs, c.Cmd):
 		return fmt.Errorf("unknown command %q", c.Cmd)
-	case !ValidBanner(c.Banner):
+	case !ValidBanner(c.Banner) && !(c.Cmd == CmdClearBanner && c.Banner == digestKey):
 		return fmt.Errorf("%q is not a banner key", c.Banner)
 	}
 	return nil

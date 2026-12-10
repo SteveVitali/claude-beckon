@@ -44,6 +44,18 @@ var golden = map[string]struct {
 	"S3-subagent":          {agent.Headless, "new:idle working done exited", 0},
 	"S4-stopfailure":       {agent.Headless, "new:idle working done exited", 0},
 	"I2-crash":             {agent.Interactive, "new:idle error", 0},
+	// §15.1 items 1, 2, 5, 6 and 9, recorded by T9 (D-T4-1…D-T4-5;
+	// TestGoldenT9InteractiveFixtures): plan approval; an MCP elicitation
+	// (the registry's block, named by elicitation_dialog — a kind change,
+	// so no label — cleared at elicitation_response); a /loop cron's Stop
+	// (done, scheduled); a monitor's Stop (background) and its three event
+	// turns; a StopFailure from a 429.
+	"I3-plan-approval":   {agent.Interactive, "new:idle working blocked:plan working done finished exited", 0},
+	"I4-mcp-elicitation": {agent.Interactive, "new:idle working blocked:question working done finished exited", 0},
+	"I5-loop-crons":      {agent.Interactive, "new:idle working done finished exited", 0},
+	"I6-monitor": {agent.Interactive, "new:idle working background working background working background working " +
+		"background working done finished exited", 0},
+	"I7-stopfailure-rate-limit": {agent.Interactive, "new:idle working error exited", 0},
 	// §15.1 item 11, recorded with tools/trace-capture in T4: two Bash calls
 	// in one message, both open before either completes.
 	"P1-parallel-tools": {agent.Headless, "new:idle working done exited", 0},
@@ -221,7 +233,15 @@ func replayWith(t *testing.T, dir string, onStep func(now time.Time, cs []Change
 		fixPID = readings[0].PID
 	}
 	var configs []string
-	reroot := func(v string) string { return strings.Replace(v, "/Users/u", home, 1) }
+	// A sandbox config dir (T9's interactive recordings ran with
+	// CLAUDE_CONFIG_DIR under /private/tmp) moves under home too, so the
+	// replay never reads or writes a real directory outside it.
+	reroot := func(v string) string {
+		if rest, ok := strings.CutPrefix(v, "/private/tmp/"); ok {
+			return filepath.Join(home, "sandbox", rest)
+		}
+		return strings.Replace(v, "/Users/u", home, 1)
+	}
 	cfgOf := func(env map[string]string) string {
 		if d, ok := env["CLAUDE_CONFIG_DIR"]; ok {
 			return reroot(d)
@@ -518,4 +538,68 @@ func TestGoldenClearKeepsKeyRotatesSession(t *testing.T) {
 	if cs[k].Key != cs[0].Key || cs[k].To != Idle {
 		t.Errorf("clear change %+v: want the same key %s, idle", cs[k], cs[0].Key)
 	}
+}
+
+// sessionAt is the fixture's one session as state.json held it after the
+// last step at or before dt.
+func (r replayed) sessionAt(t *testing.T, dt float64) Session {
+	t.Helper()
+	var ss []Session
+	for _, s := range r.snaps {
+		if s.at.After(at(r.t0, dt)) {
+			break
+		}
+		ss = nil
+		if err := json.Unmarshal(s.sessions, &ss); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if len(ss) != 1 {
+		t.Fatalf("%d sessions at dt %.3f", len(ss), dt)
+	}
+	return ss[0]
+}
+
+// The §15.1 fixtures T4 could not record (D-T4-1…D-T4-5), recorded by T9 in
+// interactive sandbox sessions of Claude Code 2.1.341 driven through a pty,
+// with a local stub model (the account was at its limit) and
+// tools/trace-capture's hooks; each asserts its DEFERRALS row's criterion.
+func TestGoldenT9InteractiveFixtures(t *testing.T) {
+	t.Run("D-T4-1 plan approval", func(t *testing.T) {
+		r := replay(t, filepath.Join(tracesDir, "I3-plan-approval"))
+		b := indexOf(r.changes, 0, func(c Change) bool { return c.To == Blocked && c.Block == agent.BlockPlan })
+		w := indexOf(r.changes, max(b, 0), func(c Change) bool { return c.To == Working })
+		if b < 0 || w < 0 {
+			t.Fatalf("no blocked:plan then working: %s", sequence(r.changes))
+		}
+		// working again at the approval's PostToolUse (dt 14.090)
+		if d := r.changes[w].At.Sub(at(r.t0, 14.090)).Abs(); d > 100*time.Millisecond {
+			t.Errorf("working at %v, want the approval at dt 14.090", r.changes[w].At.Sub(r.t0))
+		}
+	})
+	t.Run("D-T4-2 MCP elicitation", func(t *testing.T) {
+		r := replay(t, filepath.Join(tracesDir, "I4-mcp-elicitation"))
+		// the registry's "input needed" (dt 11.214) blocks first; the
+		// elicitation_dialog notification (dt 17.713) names the block
+		if s := r.sessionAt(t, 18); s.State != Blocked || s.Block == nil || s.Block.Kind != agent.BlockElicitation {
+			t.Errorf("after elicitation_dialog: %s %+v", s.State, s.Block)
+		}
+		w := indexOf(r.changes, 0, func(c Change) bool { return c.From == Blocked && c.To == Working })
+		if w < 0 || r.changes[w].At.Sub(at(r.t0, 21.191)).Abs() > 100*time.Millisecond {
+			t.Errorf("the block did not clear at elicitation_response (dt 21.191): %s", sequence(r.changes))
+		}
+	})
+	t.Run("D-T4-3 loop crons", func(t *testing.T) {
+		r := replay(t, filepath.Join(tracesDir, "I5-loop-crons"))
+		if s := r.sessionAt(t, 7.3); s.State != Done || !s.Scheduled {
+			t.Errorf("after the Stop with session_crons: %s scheduled=%v (REQ-A-19)", s.State, s.Scheduled)
+		}
+	})
+	t.Run("D-T4-5 StopFailure rate_limit", func(t *testing.T) {
+		r := replay(t, filepath.Join(tracesDir, "I7-stopfailure-rate-limit"))
+		e := indexOf(r.changes, 0, func(c Change) bool { return c.To == Error })
+		if s := r.sessionAt(t, 7.2); e < 0 || s.State != Error || s.Error != "rate_limit" {
+			t.Errorf("after StopFailure: %s error %q", s.State, s.Error)
+		}
+	})
 }
