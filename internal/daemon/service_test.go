@@ -3,6 +3,7 @@ package daemon
 import (
 	"errors"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -148,7 +149,8 @@ func TestServiceStartStop(t *testing.T) {
 	}
 }
 
-// Off macOS, and without launchctl, nothing is touched and nothing fails.
+// Without launchctl (macOS) or systemctl (Linux), nothing is touched and
+// nothing fails.
 func TestServiceUnsupported(t *testing.T) {
 	for _, s := range []Service{{GOOS: "linux", Home: t.TempDir()}, {GOOS: "darwin", Home: t.TempDir()}} {
 		if r := s.Install(doctor.Options{}); r.Worst() != doctor.Skipped || exists(s.PlistPath(Label)) {
@@ -163,7 +165,11 @@ func TestServiceUnsupported(t *testing.T) {
 		if stopped, err := s.Stop(); stopped || err != nil {
 			t.Errorf("%s stop: %v %v", s.GOOS, stopped, err)
 		}
-		if l := s.Labels(); len(l) != 2 || l[0].Loaded || l[1].Loaded {
+		want := 2 // launchd's two labels; Linux's one unit (T12)
+		if s.GOOS == "linux" {
+			want = 1
+		}
+		if l := s.Labels(); len(l) != want || slices.ContainsFunc(l, func(l LabelStatus) bool { return l.Loaded }) {
 			t.Errorf("%s labels %+v", s.GOOS, l)
 		}
 	}

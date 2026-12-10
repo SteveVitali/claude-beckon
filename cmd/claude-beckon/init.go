@@ -24,7 +24,8 @@ const initLong = "init installs what beckon needs, one step at a time, each safe
 	"(settings.json.claude-beckon-backup) and adds beckon's hook handlers to it. No other\n" +
 	"key, and no other program's handler, is touched. On macOS it then installs and starts\n" +
 	"the daemon as the LaunchAgent com.claude-beckon.daemon, unless Homebrew's service\n" +
-	"(brew services) already runs it. A menubar plugin already installed (`menubar\n" +
+	"(brew services) already runs it; on Linux as the systemd user unit\n" +
+	"claude-beckon.service. A menubar plugin already installed (`menubar\n" +
 	"install`) is brought up to date. A second run changes nothing.\n\n" +
 	"--dry-run prints every change and writes nothing; --uninstall (or `uninstall`)\n" +
 	"removes exactly what init added."
@@ -51,9 +52,9 @@ func newInitCmds(g *globals) []*cobra.Command {
 	uninstall := &cobra.Command{
 		Use:   "uninstall",
 		Short: "Remove everything init installed (alias of init --uninstall)",
-		Long: "uninstall removes exactly what init installed: the menubar plugin, the daemon's\n" +
-			"LaunchAgent, and beckon's hook handlers in every settings.json and nothing else in\n" +
-			"them. It leaves beckon's config and state and prints the commands that remove\n" +
+		Long: "uninstall removes exactly what init installed: the menubar plugin, beckon's banners,\n" +
+			"the daemon's LaunchAgent (macOS) or systemd user unit (Linux), and beckon's hook\n" +
+			"handlers in every settings.json and nothing else in them. It leaves beckon's config and state and prints the commands that remove\n" +
 			"them, and it never restores a backup over the current file: it prints the cp\n" +
 			"command instead.",
 		Args:        cobra.NoArgs,
@@ -75,8 +76,13 @@ func (g *globals) installSteps(cfg config.Config, exe string) []doctor.Step {
 			hooks = append(hooks, h)
 		}
 	}
-	return []doctor.Step{doctor.HooksStep{Agents: hooks, Exe: exe, Home: g.home}, g.service(exe), g.bootstrapStep(cfg, exe),
-		g.menubarStep(exe)}
+	hs := doctor.HooksStep{Agents: hooks, Exe: exe, Home: g.home}
+	if g.goos == "linux" {
+		// uninstall runs the steps in reverse: the banners are closed once
+		// the daemon that posts them has stopped
+		return []doctor.Step{hs, g.linuxNotifierStep(cfg), g.service(exe), g.menubarStep(exe)}
+	}
+	return []doctor.Step{hs, g.service(exe), g.bootstrapStep(cfg, exe), g.menubarStep(exe)}
 }
 
 func (g *globals) agentOptions(cfg config.Config, exe string) []claudecode.Option {

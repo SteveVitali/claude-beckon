@@ -201,9 +201,9 @@ func TestDelivery(t *testing.T) {
 		t.Error("NO_NOTIFY")
 	}
 	cfg.NoNotify = false
-	r.g.goos = "linux"
+	r.g.goos = "linux" // a Linux build without the Linux tools (TestLinuxDelivery has them)
 	if _, ok := r.g.delivery(cfg, r.g.exe).(notify.None); !ok {
-		t.Error("linux is T12's")
+		t.Error("linux without its tools")
 	}
 }
 

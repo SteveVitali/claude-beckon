@@ -64,9 +64,11 @@ type globals struct {
 	// the readers (status); nil means time.Now and proc.Alive.
 	now   func() time.Time
 	alive func(pid int, start time.Time) bool
-	// launchctl runs launchctl and uid is the user launchd serves; only
-	// osGlobals sets launchctl, so a test can never touch launchd.
+	// launchctl runs launchctl and uid is the user launchd serves, and
+	// systemctl runs systemctl on Linux; only osGlobals sets them, so a test
+	// can never touch launchd or systemd.
 	launchctl daemon.Launchctl
+	systemctl daemon.Systemctl
 	uid       int
 	// notifier replaces the delivery adapter in tests (nil: the one the
 	// config and mac choose), daemonCtx ends `daemon run` (nil:
@@ -80,6 +82,11 @@ type globals struct {
 	// test posts a banner or reads the machine's files (notify.go).
 	mac     *macTools
 	managed string
+	// linux are the programs that post and focus on Linux; only osGlobals
+	// sets them (linux.go). click runs a clicked banner's focus (nil: the
+	// real `claude-beckon focus --banner <key>`).
+	linux *linuxTools
+	click func(key string)
 	// self is this process's ancestor pids and tty, for notify --test; nil
 	// reads them from the process table.
 	self func() (ancestors []int, tty string)
@@ -101,8 +108,14 @@ func osGlobals() *globals {
 			open: focus.OpenPath, ps: focus.PSPath, apps: focus.DefaultApps(home), ioreg: presence.IORegPath,
 			appDirs: []string{"/Applications", filepath.Join(home, "Applications")}, defaults: DefaultsPath}
 	}
+	var lt *linuxTools
+	var systemctl daemon.Systemctl
+	if runtime.GOOS == "linux" {
+		lt = osLinuxTools(home)
+		systemctl = osSystemctl
+	}
 	return &globals{env: paths.OSEnv, home: home, goos: runtime.GOOS, uid: os.Getuid(), spawn: osSpawn, usage: osUsage,
-		managed: claudecode.ManagedSettingsPath(runtime.GOOS), mac: mac,
+		managed: claudecode.ManagedSettingsPath(runtime.GOOS), mac: mac, linux: lt, systemctl: systemctl,
 		launchctl: func(args ...string) ([]byte, error) {
 			return exec.Command("/bin/launchctl", args...).CombinedOutput()
 		},

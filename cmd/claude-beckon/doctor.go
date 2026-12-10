@@ -27,7 +27,8 @@ const doctorLong = "doctor checks every part of beckon and prints each check as 
 	"its evidence: the versions in use, the configuration, the hooks in every config\n" +
 	"dir and what could stop them running, the daemon and its service, the notifier\n" +
 	"(terminal-notifier's version, LaunchServices registration, permission, alert style\n" +
-	"and previews), SwiftBar/xbar and the menubar plugin, the spool, and — as info,\n" +
+	"and previews; on Linux the D-Bus notification server, its actions and notify-send),\n" +
+	"SwiftBar/xbar and the menubar plugin, the spool, and — as info,\n" +
 	"never a problem — the other notification sources on this machine. It exits 1\n" +
 	"when a check FAILs.\n\n" +
 	"--fix applies the safe remedies only: it reinstalls missing hook handlers,\n" +
@@ -157,15 +158,15 @@ func fixable(f doctor.Finding) bool {
 
 // fix runs a step's install, which is idempotent; for the daemon it then
 // starts the service when the daemon is not running, or restarts it when it
-// runs without touching its heartbeat (the service is macOS's; T12 owns
-// Linux's).
+// runs without touching its heartbeat (launchd on macOS, the systemd user
+// unit on Linux).
 func (g *globals) fix(s doctor.Step, fs []doctor.Finding) doctor.Result {
 	r := s.Install(doctor.Options{})
 	if r.Step == "" {
 		r.Step = s.Name()
 	}
 	svc, ok := s.(daemon.Service)
-	if !ok || g.goos != "darwin" {
+	if !ok || g.goos != "darwin" && g.goos != "linux" {
 		return r
 	}
 	st := daemon.Inspect(svc.StateDir, g.clock())
@@ -287,6 +288,9 @@ func (g *globals) spoolChecks() []doctor.Finding {
 
 // focusChecks are the focus adapters' rows (REQ-CL-8, REQ-D-12), on macOS.
 func (g *globals) focusChecks(cfg config.Config) []doctor.Finding {
+	if g.goos == "linux" && g.linux != nil {
+		return focus.LinuxChecks(g.linux.apps.Tools(), focus.LoadRecord(paths.StateDir(g.env, g.home)))
+	}
 	if g.mac == nil || g.goos != "darwin" {
 		return nil
 	}

@@ -58,3 +58,20 @@ unverified at release is shipped and listed as such here and in the README.
 | The Automation prompt for terminal-notifier → each terminal | iTerm2, Terminal: verified (GATE-G1 §3, D-T8-1); Ghostty: D-T10-1; the others use no AppleScript |
 | Screen-lock detection | read-only probe verified on this Mac (T9: `TestIORegOnThisMac`, run ledger T9); suppression and seen with the operator at the screen: D-T9-2 |
 | Terminal.app and Ghostty current-session queries (REQ-D-20) | Terminal.app: read-only probe verified (T9); Ghostty: D-T10-1 |
+
+## Linux (tier-2, REQ-PL-2)
+
+Added by T12, 2026-12-10T13:18:57Z (`date -u`). Linux focuses a pane through the terminal's own CLI and never raises
+or activates a window (X11/Wayland window raising is a non-goal); every other case reaches nothing and says why in
+`claude-beckon doctor` (`focus last`). Clicks arrive over D-Bus (`ActionInvoked` to the daemon) or through
+`notify-send --action … --wait` in degraded mode (libnotify ≥ 0.7.10, and not confined by AppArmor's
+`notify-send` profile, which Ubuntu 26.04 enforces: there degraded-mode banners are plain unless the local override
+`doctor` prints is added). No presence input on Linux.
+
+| Terminal | Identity captured | Focus (adapter) | Granularity | Status |
+|---|---|---|---|---|
+| tmux | `TMUX`, `TMUX_PANE` | as on macOS up to `switch-client -c <most recent client> -t %N` + selects; the client's terminal window is not raised; no client attached: nothing (`tmux attach` shows it) | pane (inside the client) | engineered: `TestFocusLinuxAdapters`, `TestFocusOnLinux`; GNOME check owed (D-T12-1) |
+| WezTerm | `WEZTERM_PANE` | `wezterm cli --no-auto-start activate-pane --pane-id N` | pane | engineered: `TestFocusLinuxAdapters` |
+| kitty | `KITTY_WINDOW_ID`, `KITTY_LISTEN_ON` (unix socket) | `kitten @ --to <socket> focus-window --match id:N` (kitty itself may raise its OS window) | window | engineered: `TestFocusLinuxAdapters` |
+| any other terminal, a background or exited session | — | nothing | none | engineered: `TestFocusLinuxNone` |
+| D-Bus notification server (GNOME Shell and others) | — | `Notify` with `replaces_id` per session, `default` action → `focus --banner <key>` | — | engineered against dbus-daemon + a stand-in server on Linux CI (`TestDBusSessionBus`, `TestNotifySendSessionBus` with the real libnotify); GNOME Shell itself: D-T12-1 |

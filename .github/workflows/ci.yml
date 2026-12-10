@@ -34,6 +34,19 @@ jobs:
         run: go test -race ./...
       - name: No network at runtime (REQ-F-4), gated by name
         run: go test -run 'TestNoNetworkAccess' -v ./cmd/claude-beckon/
+      # REQ-C-9 / REQ-C-10 / REQ-PL-2 (T12 AC1): the D-Bus adapter and the
+      # real notify-send (libnotify) against a real session bus: dbus-daemon
+      # routes, the test registers as org.freedesktop.Notifications.
+      # BECKON_DBUS=1 makes the tests fail rather than skip without a bus.
+      - name: Session-bus tests (Linux)
+        if: runner.os == 'Linux'
+        env:
+          BECKON_DBUS: '1'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq dbus libnotify-bin
+          notify-send --version
+          dbus-run-session -- go test -race -count=1 -v -run 'TestDBusSessionBus|TestNotifySendSessionBus' ./internal/notify/
       # REQ-A-24 / REQ-TS-4, the hook gate: in-process p99 <= 10 ms and the
       # never-fail matrix inside 50 ms, timed without the race detector; then
       # fuzzed stdin. REQ-UI-5's `status --line` p99 <= 10 ms is timed here

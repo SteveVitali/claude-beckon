@@ -94,6 +94,10 @@ func kittySocket(to string) bool {
 // paneThenApp activates term after its CLI selected the pane; the focus
 // reached the pane only if the application came forward.
 func (f *Focuser) paneThenApp(r *Result, term string) {
+	if f.Linux { // the pane is selected; its window stays where it is
+		r.Adapter, r.Level = term, Pane
+		return
+	}
 	f.activate(r, term)
 	if r.Level == App {
 		r.Adapter, r.Level = term, Pane
