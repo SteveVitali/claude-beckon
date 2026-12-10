@@ -86,7 +86,11 @@ func (f *Focuser) tmuxPane(r *Result, t Target, sock, pane string) {
 		return
 	}
 	tty, control := recentClient(clients)
-	if tty == "" {
+	switch {
+	case tty == "" && f.Linux:
+		r.step("no tmux client is attached to pane %s; `tmux attach` shows it", pane)
+		return
+	case tty == "":
 		f.tmuxAttach(r, sock, pane)
 		return
 	}
@@ -95,6 +99,12 @@ func (f *Focuser) tmuxPane(r *Result, t Target, sock, pane string) {
 		r.step("tmux switch-client: %v", err)
 	} else {
 		r.step("tmux client on %s switched to pane %s", tty, pane)
+	}
+	if f.Linux { // the client shows the pane; its terminal window is not raised
+		if err == nil {
+			r.Adapter, r.Level = Tmux, Pane
+		}
+		return
 	}
 	if control {
 		// iTerm2's tmux integration (tmux -CC) shows each tmux window as

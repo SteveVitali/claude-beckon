@@ -118,6 +118,10 @@ type Focuser struct {
 	Tools Tools
 	// Now stamps Script results; nil is time.Now.
 	Now func() time.Time
+	// Linux focuses the way Linux can (REQ-PL-2): tmux, WezTerm and kitty
+	// select the pane with their own CLIs, and nothing activates or raises
+	// a window (X11/Wayland window raising is a non-goal).
+	Linux bool
 
 	procs  []Proc
 	listed bool
@@ -129,12 +133,16 @@ type Focuser struct {
 func (f *Focuser) Focus(t *Target) Result {
 	r := Result{Adapter: "none", Level: None, Scripts: map[string]Script{}}
 	switch {
+	case t == nil && f.Linux:
+		r.step("no live session: nothing to focus (no window raising on Linux)")
 	case t == nil:
 		term := f.MainTerminal()
 		r.step("no live session: activating the main terminal (%s)", term)
 		f.activate(&r, term)
 	case t.Kind == agent.Headless:
 		r.step("a headless session has no terminal")
+	case t.Kind == agent.Background && f.Linux:
+		r.step("a background session has no terminal to focus on Linux; `claude attach` reaches it")
 	case t.Kind == agent.Background:
 		f.attach(&r, *t)
 	default:
@@ -186,6 +194,10 @@ func (f *Focuser) interactive(r *Result, t Target) { f.route(r, t, TerminalOf(t.
 
 // route runs term's adapter ("" finds the application above the session).
 func (f *Focuser) route(r *Result, t Target, term string) {
+	if f.Linux && term != Tmux && term != WezTerm && term != Kitty {
+		r.step("no focus adapter for %s on Linux: tmux, WezTerm and kitty only", orUnknown(term))
+		return
+	}
 	app := ""
 	if term == "" {
 		term, app = f.host(t.PID)
@@ -257,6 +269,10 @@ func (f *Focuser) MainTerminal() string {
 // activate brings a terminal application forward by bundle id (the second
 // rung of the ladder).
 func (f *Focuser) activate(r *Result, term string) {
+	if f.Linux {
+		r.step("no window raising on Linux (%s)", term)
+		return
+	}
 	id, ok := BundleIDs[term]
 	if !ok {
 		r.step("no application for %q", term)
@@ -266,7 +282,13 @@ func (f *Focuser) activate(r *Result, term string) {
 }
 
 // activateApp brings the application bundle at path forward.
-func (f *Focuser) activateApp(r *Result, path string) { f.open(r, "-a", path) }
+func (f *Focuser) activateApp(r *Result, path string) {
+	if f.Linux {
+		r.step("no window raising on Linux (%s)", path)
+		return
+	}
+	f.open(r, "-a", path)
+}
 
 func (f *Focuser) open(r *Result, flag, app string) {
 	p := f.Open

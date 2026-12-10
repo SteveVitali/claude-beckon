@@ -264,6 +264,11 @@ func (g *globals) focuser(cfg config.Config, ss []state.Session) (*focus.Focuser
 			f.Hosts = append(f.Hosts, *targetOf(s))
 		}
 	}
+	if g.goos == "linux" && g.linux != nil {
+		f.Linux, f.Tools = true, g.linux.apps.Tools()
+		f.OSA = osa.Runner{Timeout: cfg.Focus.AppleScriptTimeout} // its Limit bounds each CLI
+		return f, true
+	}
 	if g.mac == nil || g.goos != "darwin" {
 		return f, false
 	}

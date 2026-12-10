@@ -35,7 +35,7 @@ import (
 // event while the daemon is down, unless CLAUDE_BECKON_NO_NOTIFY is set.
 func (g *globals) degradedAfter(stateDir string, a agent.HookCapturer) func(string, *spool.Record) {
 	ce, ok := a.(agent.CriticalEvents)
-	if !ok || g.spawn == nil || g.goos != "darwin" { // Linux's notify-send path is T12's (D-T9-1)
+	if !ok || g.spawn == nil || g.goos != "darwin" && g.goos != "linux" {
 		return nil
 	}
 	return func(path string, r *spool.Record) {
@@ -104,7 +104,7 @@ func (g *globals) hookPost(name string) {
 		return
 	}
 	b, ok := policy.New(policy.Options{Notify: cfg.Notify}, nil).Degraded(s, ev.Time)
-	n := g.delivery(cfg, exe)
+	n := g.degradedDelivery(cfg, exe)
 	if _, none := n.(notify.None); !ok || none {
 		return
 	}
@@ -113,6 +113,9 @@ func (g *globals) hookPost(name string) {
 		d.Op, d.Reason = "error", "degraded mode: "+err.Error()
 	}
 	daemon.AppendEvent(dir, now, "decision", d)
+	if ns, ok := n.(*notify.NotifySend); ok {
+		ns.Wait() // notify-send hears the click; this detached child outlives it (NotifySendWait)
+	}
 }
 
 // degradedSession is ev's session as the daemon would hold it: its last

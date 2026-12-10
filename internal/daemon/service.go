@@ -46,9 +46,11 @@ type Service struct {
 	StateDir string
 	// Env is written into the agent's EnvironmentVariables.
 	Env map[string]string
-	// Launchctl is nil where the service manager must not be touched; every
-	// operation that needs it then fails rather than guess.
+	// Launchctl (macOS) and Systemctl (Linux) are nil where the service
+	// manager must not be touched; every operation that needs one then fails
+	// rather than guess.
 	Launchctl Launchctl
+	Systemctl Systemctl
 }
 
 var _ doctor.Step = Service{}
@@ -130,6 +132,10 @@ var pidLine = regexp.MustCompile(`(?m)^\s*pid = (\d+)`)
 // Labels reports both service labels (REQ-F-9): whether each one's plist is
 // installed and whether launchd has it loaded.
 func (s Service) Labels() []LabelStatus {
+	if s.GOOS == "linux" {
+		active, _, pid := s.unitState()
+		return []LabelStatus{{Label: Unit, Plist: s.UnitPath(), Installed: exists(s.UnitPath()), Loaded: running(active), PID: pid}}
+	}
 	var out []LabelStatus
 	for _, l := range []string{Label, BrewLabel} {
 		st := LabelStatus{Label: l, Plist: s.PlistPath(l), Installed: exists(s.PlistPath(l))}
@@ -169,6 +175,9 @@ func (s Service) Install(o doctor.Options) doctor.Result {
 	}
 	if r, ok := s.unsupported(); ok {
 		return act(doctor.Skipped, r)
+	}
+	if s.GOOS == "linux" {
+		return s.installUnit(o)
 	}
 	path := s.show(s.PlistPath(Label))
 	if brew, _ := s.loaded(BrewLabel); brew {
@@ -216,6 +225,9 @@ func (s Service) Uninstall(o doctor.Options) doctor.Result {
 	if r, ok := s.unsupported(); ok {
 		return act(doctor.Skipped, r)
 	}
+	if s.GOOS == "linux" {
+		return s.uninstallUnit(o)
+	}
 	path := s.show(s.PlistPath(Label))
 	up, _ := s.loaded(Label)
 	there := exists(s.PlistPath(Label))
@@ -244,6 +256,8 @@ func (s Service) Check() []doctor.Finding {
 	var out []doctor.Finding
 	if r, ok := s.unsupported(); ok {
 		out = append(out, doctor.Finding{Check: "daemon service", Status: doctor.Warn, Evidence: r})
+	} else if s.GOOS == "linux" {
+		out = append(out, s.checkUnit())
 	} else {
 		var up []string
 		for _, l := range s.Labels() {
@@ -273,8 +287,16 @@ func (s Service) Check() []doctor.Finding {
 
 func (s Service) unsupported() (string, bool) {
 	switch {
+	case s.GOOS == "linux" && s.Systemctl == nil:
+		return ErrNoSystemctl.Error(), true
 	case s.GOOS == "linux":
-		return "launchd is macOS only; the systemd unit is not in this build: run `claude-beckon daemon run`", true
+		// systemctl without a user manager (WSL, a container, SSH without
+		// lingering): nothing to install into
+		if out, err := s.systemctl("show-environment"); err != nil {
+			return fmt.Sprintf("no systemd user manager (systemctl --user: %s); run `claude-beckon daemon run` "+
+				"from your session's startup instead", firstLine(out, err)), true
+		}
+		return "", false
 	case s.GOOS != "darwin":
 		return "no daemon service on " + s.GOOS, true
 	case s.Launchctl == nil:
@@ -287,6 +309,9 @@ func (s Service) unsupported() (string, bool) {
 func (s Service) Start() (string, error) {
 	if r, ok := s.unsupported(); ok {
 		return "", errors.New(r)
+	}
+	if s.GOOS == "linux" {
+		return s.unitControl("start")
 	}
 	if up, pid := s.loaded(BrewLabel); up {
 		return fmt.Sprintf("the daemon is Homebrew's service %s (pid %d); `brew services` controls it", BrewLabel, pid), nil
@@ -313,6 +338,12 @@ func (s Service) Restart() (string, error) {
 	if r, ok := s.unsupported(); ok {
 		return "", errors.New(r)
 	}
+	if s.GOOS == "linux" {
+		if active, _, _ := s.unitState(); !running(active) {
+			return "", errors.New("the daemon was not started by the service " + Unit + ": stop it, then run `claude-beckon daemon start`")
+		}
+		return s.unitControl("restart")
+	}
 	if up, pid := s.loaded(BrewLabel); up {
 		return "", fmt.Errorf("the daemon is Homebrew's service %s (pid %d): run `brew services restart claude-beckon`", BrewLabel, pid)
 	}
@@ -333,6 +364,13 @@ var ErrBrewManaged = errors.New("the daemon is Homebrew's service " + BrewLabel 
 func (s Service) Stop() (stopped bool, err error) {
 	if _, ok := s.unsupported(); ok {
 		return false, nil
+	}
+	if s.GOOS == "linux" {
+		if active, _, _ := s.unitState(); !running(active) {
+			return false, nil
+		}
+		_, err := s.unitControl("stop")
+		return err == nil, err
 	}
 	if up, _ := s.loaded(BrewLabel); up {
 		return false, ErrBrewManaged

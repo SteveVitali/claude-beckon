@@ -170,8 +170,8 @@ func TestHookStartsDegradedPost(t *testing.T) {
 		"daemon up":               {perm, 10 * time.Second, false, false, "darwin"},
 		"not critical":            {prompt, time.Minute, false, false, "darwin"},
 		"NO_NOTIFY":               {perm, time.Minute, true, false, "darwin"},
-		// no delivery adapter off macOS until T12 (D-T9-1): no child, no false "post"
-		"linux": {perm, time.Minute, false, false, "linux"},
+		// Linux posts through notify-send since T12 (D-T9-1)
+		"linux": {perm, time.Minute, false, true, "linux"},
 	} {
 		dir := t.TempDir()
 		env := map[string]string{paths.EnvStateDir: dir, "CLAUDE_PID": "4242"}

@@ -16,6 +16,7 @@ import (
 	"github.com/SteveVitali/claude-beckon/internal/config"
 	"github.com/SteveVitali/claude-beckon/internal/daemon"
 	"github.com/SteveVitali/claude-beckon/internal/focus"
+	"github.com/SteveVitali/claude-beckon/internal/notify"
 	"github.com/SteveVitali/claude-beckon/internal/osa"
 	"github.com/SteveVitali/claude-beckon/internal/paths"
 	"github.com/SteveVitali/claude-beckon/internal/presence"
@@ -24,8 +25,9 @@ import (
 const daemonLong = "The daemon is the single writer behind beckon: it folds every hook event and\n" +
 	"session poll into state.json, decides which notifications to post and clears\n" +
 	"them, and applies the commands other claude-beckon processes leave for it.\n" +
-	"`init` installs it as the LaunchAgent " + daemon.Label + "; Homebrew's\n" +
-	"`brew services` runs it as " + daemon.BrewLabel + " instead. Only one daemon\n" +
+	"`init` installs it as the LaunchAgent " + daemon.Label + " (Homebrew's\n" +
+	"`brew services` runs it as " + daemon.BrewLabel + " instead), and on Linux\n" +
+	"as the systemd user unit " + daemon.Unit + ". Only one daemon\n" +
 	"ever runs: a second one is refused."
 
 // newDaemonCmd is `daemon run|start|stop|status` (§9, REQ-F-9).
@@ -74,7 +76,7 @@ func (g *globals) service(exe string) daemon.Service {
 		}
 	}
 	return daemon.Service{GOOS: g.goos, Home: g.home, UID: g.uid, Exe: exe,
-		StateDir: paths.StateDir(g.env, g.home), Env: env, Launchctl: g.launchctl}
+		StateDir: paths.StateDir(g.env, g.home), Env: env, Launchctl: g.launchctl, Systemctl: g.systemctl}
 }
 
 // daemonOptions is what `daemon run` opens the daemon with.
@@ -84,7 +86,11 @@ func (g *globals) daemonOptions(exe string, stderr io.Writer) daemon.Options {
 	if label != daemon.Label && label != daemon.BrewLabel {
 		label = ""
 	}
+	if g.goos == "linux" && g.linux != nil {
+		label = serviceUnit(g.linux.cgroup)
+	}
 	n := g.delivery(cfg, exe)
+	withClick(n, g.clickFocus(exe), notify.IDFilePath(paths.StateDir(g.env, g.home)))
 	o := daemon.Options{
 		StateDir:   paths.StateDir(g.env, g.home),
 		LoadConfig: func() (config.Config, config.Report) { return g.loadConfig() },

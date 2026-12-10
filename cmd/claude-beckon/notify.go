@@ -92,13 +92,18 @@ func (g *globals) terminalNotifier(cfg config.Config, exe string) *notify.Termin
 
 // delivery is the adapter the daemon and notify --test post through
 // (REQ-C-1): terminal-notifier with the osascript fallback, or osascript
-// alone when notifier.macos says so. Nothing posts off macOS yet (Linux is
-// T12), with CLAUDE_BECKON_NO_NOTIFY, or in a test without tools.
+// alone when notifier.macos says so; on Linux D-Bus, or notify-send
+// (linuxDelivery). Nothing posts elsewhere, with CLAUDE_BECKON_NO_NOTIFY, or
+// in a test without tools.
 func (g *globals) delivery(cfg config.Config, exe string) notify.Notifier {
 	switch {
 	case g.notifier != nil:
 		return g.notifier
-	case cfg.NoNotify || g.mac == nil || g.goos != "darwin":
+	case cfg.NoNotify:
+		return notify.None{}
+	case g.goos == "linux" && g.linux != nil:
+		return g.linuxDelivery(cfg)
+	case g.mac == nil || g.goos != "darwin":
 		return notify.None{}
 	case cfg.Notifier.MacOS == "osascript":
 		return notify.Osascript{Path: g.mac.osascript}
@@ -163,6 +168,9 @@ func (g *globals) runNotifyTest(out io.Writer, kind notify.Kind) error {
 	if err != nil {
 		return err
 	}
+	if g.goos == "linux" {
+		return g.linuxNotifyTest(out, cfg, exe, kind)
+	}
 	t, err := g.postTest(cfg, exe, kind)
 	if err != nil {
 		return err
@@ -186,6 +194,30 @@ func (g *globals) runNotifyTest(out io.Writer, kind notify.Kind) error {
 // session without replacing the session's own banner.
 func (g *globals) postTest(cfg config.Config, exe string, kind notify.Kind) (testPost, error) {
 	n := g.delivery(cfg, exe)
+	t, err := g.testBanner(cfg, n, kind, exe)
+	if err != nil {
+		return t, err
+	}
+	b := t.banner
+	t.via, t.finished = "osascript", true
+	switch a := n.(type) {
+	case *notify.Mac:
+		t.via, t.finished, err = a.PostWaiting(b, testWait)
+		if p := a.Fallback(); p != "" {
+			t.problem = p
+		}
+	default:
+		err = n.Post(b)
+		if _, osa := n.(notify.Osascript); osa {
+			t.problem = "notifier.macos is osascript: its banners have no click action"
+		}
+	}
+	return t, err
+}
+
+// testBanner is the test banner for the session in this terminal, to be
+// posted through n, and where its click leads.
+func (g *globals) testBanner(cfg config.Config, n notify.Notifier, kind notify.Kind, exe string) (testPost, error) {
 	if _, none := n.(notify.None); none {
 		if cfg.NoNotify {
 			return testPost{}, refused(errors.New("posting is switched off (CLAUDE_BECKON_NO_NOTIFY)"))
@@ -209,21 +241,7 @@ func (g *globals) postTest(cfg config.Config, exe string, kind notify.Kind) (tes
 	b.Body = "A test banner from claude-beckon. Click it to come back to " + t.target + "."
 	t.banner = b
 	t.click, _ = notify.ClickCommand(exe, b.Key)
-	t.via, t.finished = "osascript", true
-	var err error
-	switch a := n.(type) {
-	case *notify.Mac:
-		t.via, t.finished, err = a.PostWaiting(b, testWait)
-		if p := a.Fallback(); p != "" {
-			t.problem = p
-		}
-	default:
-		err = n.Post(b)
-		if _, osa := n.(notify.Osascript); osa {
-			t.problem = "notifier.macos is osascript: its banners have no click action"
-		}
-	}
-	return t, err
+	return t, nil
 }
 
 func soundFor(cfg config.Config, kind notify.Kind) string {
