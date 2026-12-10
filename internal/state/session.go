@@ -226,6 +226,10 @@ type Health struct {
 	SpoolBad            int `json:"spool_bad"`
 	SpoolIgnored        int `json:"spool_ignored"`
 	EventsApplied       int `json:"events_applied"`
+	// RegistryStartMismatch counts the distinct (config dir, pid, start)
+	// readings whose start the live pid contradicted, once each per daemon
+	// run (REQ-AR-13, ADR-019); always written, additive to schema 1.
+	RegistryStartMismatch int `json:"registry_start_mismatch"`
 }
 
 // Key is the canonical live-session key, <config dir>:<pid>:<start epoch
