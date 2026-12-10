@@ -7,6 +7,8 @@
 - **Harness:** claude-code/claude-opus-5-5[1m]/subagent
 - **Skills:** agent-skills 7b8089f (/Users/stevenvitali/agent-skills-extstate-fix)
 - **Started:** 2026-12-10T08:53:40Z
+- **Closed:** 2026-12-10T09:26:37Z — PR #11 (base main), code head c2291cc
+- **ci:** pass #11@c2291cc (test (macos-latest) 48513946350; windows-build 48513946350; test (ubuntu-latest) 48513946350; lint 48513946350; privacy 48513946350)
 
 > **Privacy rule for this file.** It holds no private text: hits are named by `file:line`, category and placeholder
 > only; the denylist's contents and the real→placeholder mapping live outside the repo.
@@ -198,3 +200,23 @@ matches zero public text at HEAD (`--tree` exit 0) and in the PR-text export (`-
 | Invariants 1–8, 10 untouched; invariant 9 extended | — | — | met | no product code changed; `go test -race ./...` green |
 | Operating clauses (clock, CI read, layers, no living pins, append-only, gate words verbatim, harness) | — | — | met | stamps from `date -u`; self-test asserts no living record |
 | Size budget 400 | — | 400 | met | `git diff --numstat 46da499` over script, CI, `.gitleaks.toml`, AGENTS.md, manifest, ADR-020 = 400 |
+- **E-ci (AC4 i):** PR #11 checks all pass at c2291cc (run 48513946350): the `privacy` job verified the gitleaks
+  tarball's sha256, scanned 49 commits ("no leaks found"), then `--self-test` 23/23 on ubuntu.
+- **E-gitleaks (AC6, final, 2026-12-10T09:26:23Z):** gitleaks 8.30.1. `gitleaks git --redact --log-opts=--all` over
+  the repo after `git fetch` (60 commits on all refs) → 0 leaks (exit 0), with `.gitleaks.toml`'s one triaged
+  allowlist (3 banner-key false positives, see 09:05:00Z entry). Fresh PR-text export (PRs #1–#11, 44 files) →
+  `gitleaks dir --redact` 0 leaks; `privacy-check.sh --text` exit 0.
+
+## Evidence report
+- **PR:** https://github.com/SteveVitali/claude-beckon/pull/11 (base `main`); commits `1f4eba6` guard, `c665ada`
+  redactions only, `c2291cc` inventory + ADR-020 + review fixes; closeout follows.
+- **ACs:** AC1–AC7 met at their required layers (gap table); AC4 live-executed (hooks on this machine) + CI pass.
+- **Gap analysis:** the review found a real false negative (git colour config blinding `--staged`) and a type-change
+  miss; both closed with tests. A hyphenated variant of the title family (plan:345) was not in the contract's
+  known-hit list and was found by pass (a).
+- **Verification:** self-test 23/23 (macOS, ubuntu, CI); 15 mutations (13 caught, 2 equivalent); base export exit 1
+  → head exit 0 → PR text exit 0; history mode 0 at every commit and over the range; `go test -race ./...` green.
+- **Deviations:** `--diff-filter=ACMRT` instead of `ACMR` (ADR-020). No history-mode exception (no P rows). Script
+  changes after the redaction commit landed in commit 3 (the contract's order put the guard first; the plan is
+  revisable). Deferrals: none opened, none closed.
+- **Not run:** nothing owed; the denylist's coverage is by construction only (inventory), which ADR-020 states.
