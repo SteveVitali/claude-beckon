@@ -28,3 +28,4 @@ One row per ADR, numeric order. Regenerate with `build-memory adr-index`
 | [ADR-020](ADR-020-public-tree-redaction-and-privacy-guard.md) | Redaction of operator-private text from the public tree, and the privacy guard | T8b | Accepted |
 | [ADR-021](ADR-021-policy-completion-presence-and-degraded-mode.md) | Policy completion, presence inputs and degraded mode | T9 | Accepted |
 | [ADR-022](ADR-022-terminal-adapters-breadth.md) | Ghostty, tmux, WezTerm, kitty and editor adapters; their presence inputs | T10 | Accepted |
+| [ADR-023](ADR-023-watch-tui-and-menubar-plugin.md) | The `watch` view on golang.org/x/term, and the SwiftBar/xbar plugin | T11 | Accepted |

@@ -85,17 +85,6 @@ func TestSection9Flags(t *testing.T) {
 	}
 }
 
-var stubs = [][]string{{"watch"}, {"menubar", "install"}, {"menubar", "uninstall"}}
-
-func TestUnimplementedCommandsExit2(t *testing.T) {
-	for _, args := range stubs {
-		r := cli(t, args...)
-		if r.code != exitUsage || !strings.Contains(r.stderr, "not implemented in this build") {
-			t.Errorf("%v: exit %d, stderr %q; want 2 and \"not implemented in this build\"", args, r.code, r.stderr)
-		}
-	}
-}
-
 // REQ-CL-6: hook and focus always exit 0, and the hook never writes anything
 // (invariant 1), whatever it is given and wherever it runs.
 func TestHookAndFocusAlwaysExitZero(t *testing.T) {

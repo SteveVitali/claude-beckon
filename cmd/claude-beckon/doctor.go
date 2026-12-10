@@ -27,8 +27,9 @@ const doctorLong = "doctor checks every part of beckon and prints each check as 
 	"its evidence: the versions in use, the configuration, the hooks in every config\n" +
 	"dir and what could stop them running, the daemon and its service, the notifier\n" +
 	"(terminal-notifier's version, LaunchServices registration, permission, alert style\n" +
-	"and previews), the spool, and — as info, never a problem — the other notification\n" +
-	"sources on this machine. It exits 1 when a check FAILs.\n\n" +
+	"and previews), SwiftBar/xbar and the menubar plugin, the spool, and — as info,\n" +
+	"never a problem — the other notification sources on this machine. It exits 1\n" +
+	"when a check FAILs.\n\n" +
 	"--fix applies the safe remedies only: it reinstalls missing hook handlers,\n" +
 	"registers terminal-notifier with LaunchServices (then posts a test banner) and\n" +
 	"restarts the daemon. --json prints the checks for scripts and CI."
