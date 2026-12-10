@@ -30,7 +30,7 @@ this state is `✳`, the same as idle (note 12).
 **Evidence:** `testdata/traces/I1-interactive/registry.jsonl` (I4 `busy`; I5 `shell` until the auto turn); local
 `ps` over children of the live `shell` sessions, ~05:55Z.
 **Retrieved:** 2026-12-09T06:00Z
-**Implication for the spec:** The operator's "Exa clone design" sessions were most likely in this state. Their turn
+**Implication for the spec:** The operator's `operator-session-A` sessions were most likely in this state. Their turn
 had ended with a background wait loop pending on a headless build, and Claude Code would wake on completion.
 beckon shows this as **in progress (background)**, never as waiting on you. Correction recorded in note 01.
 **Outline delta:** CORRECTS plan §4 worked example (it is `background`, not `working:shell`).
@@ -79,3 +79,5 @@ user-originated `UserPromptSubmit` to quiescence. A 2 s auto turn ending a 3-hou
   continues the current episode instead of starting a new one.
 - REQ-A-21 The episode duration (user prompt → quiescence) drives the min-duration rule and banner text.
 - REQ-A-22 Registry `shell` maps to `background` (in progress) and never to waiting or idle.
+
+> Redacted 2026-12-10T09:08:58Z: 1 item(s) replaced by placeholders under ADR-020 (LEDGER GATE DECISIONS 2026-12-10T08:35:54Z); earlier commits keep the original text.

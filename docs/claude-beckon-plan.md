@@ -163,11 +163,11 @@ are never a source.
 tab focused while you're active (terminal frontmost + current session + HID idle < 60 s), polled only for
 `done`/`blocked` sessions while their terminal is frontmost (note 11).
 
-**Worked example: your "Exa clone design spec meta-plan (3)" session** [corrected P0]. You prompt →
+**Worked example: your "`operator-session-A` (3)" session** [corrected P0]. You prompt →
 `working`. Claude starts the drive-build wait loop with `run_in_background` and ends its turn → `Stop` lists 1
 shell → `background`, shown as `◐ 1 shell · 4h51m`. No banner, because it isn't waiting on you (Q-17). The loop
-ends → Claude Code starts a `<task-notification>` turn → `working` → `Stop` with no tasks → `done`. Banner: "Exa
-clone design spec meta-plan (3) — finished after 5h 02m — <snippet>", where 5h 02m is the whole episode. Click →
+ends → Claude Code starts a `<task-notification>` turn → `working` → `Stop` with no tasks → `done`. Banner: "`operator-session-A`
+(3) — finished after 5h 02m — <snippet>", where 5h 02m is the whole episode. Click →
 iTerm2 focuses `/dev/ttys008`; the session becomes `idle` and the banner is removed.
 
 ## 5. Notification policy [decided Q-6 triggers, Q-13 defaults]
@@ -342,7 +342,7 @@ subagents, `StopFailure`. These are fixture work in M2.
 | M | Scope | Exit criterion |
 |---|---|---|
 | M1 | Scaffold (Go, cobra, CI), `hook` + spool + normalized events, `init`/`uninstall` for hooks, latency gate | hooks installed in all config dirs; p99 ≤ 10 ms |
-| M2 | State engine + registry/agents reconciliation (incl. closing hook-open turns) + `status`/`--json`; extra fixtures for the untraced scenarios | golden traces pass; your Exa-clone case shows `background · 1 shell`, never waiting |
+| M2 | State engine + registry/agents reconciliation (incl. closing hook-open turns) + `status`/`--json`; extra fixtures for the untraced scenarios | golden traces pass; your `operator-session-A` case shows `background · 1 shell`, never waiting |
 | M3 | Daemon (launchd) + policy core (blocked / done ≥ min-turn / errors) + terminal-notifier adapter + iTerm2 focus + `focus`/`notify --test`/`doctor` | end to end on your machine: a banner within 3 s of `Stop`, a click lands on the exact tab |
 | M4 | Quiescent, escalation, storm guard, quiet hours, mute/snooze; Terminal.app/Ghostty/tmux/WezTerm/kitty/Zed adapters; bg attach; claude-as awareness | capability matrix filled |
 | M5 | `watch` TUI; claude-readout segment; SwiftBar/xbar menubar plugin generator | all three usable on your machine |
@@ -393,3 +393,5 @@ silent (Q-12); defaults of 2 s grace, 30 s min-turn, 10 m / 30 m / 2 h escalatio
 from the registry; the Q-15 libnotify floor is 0.7.10, not 0.7.9 (note 19).
 
 Next: ledger row O1, synthesizing the spec, once Q-17 and Q-18 are answered.
+
+> Redacted 2026-12-10T09:08:58Z: 3 item(s) replaced by placeholders under ADR-020 (LEDGER GATE DECISIONS 2026-12-10T08:35:54Z); earlier commits keep the original text.

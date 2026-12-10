@@ -232,7 +232,7 @@ drift). Evidence is the code at c3517d1.
     - (ii) events.log after the restart: **0** `cause: crash` changes, **0** posts (one `remove`: beckon.85b63d333d78
       at 07:39:56Z, its session unblocked); 47 turn / 24 stop / 1 unblocked changes. `terminal-notifier -list ALL`
       held exactly one "Exited unexpectedly" banner at every check (the leftover below), no new one. The false
-      banner for `[episteme] Exa clone design spec meta-plan (5)` **did not recur**; on the base it re-posted after
+      banner for `[episteme] operator-session-A (5)` **did not recur**; on the base it re-posted after
       each drop + re-seed (06:22:17Z, 06:32:52Z).
     - (iii) `registry_start_mismatch` = **0** at every check (written in state.json `sources`).
   - Leftovers from before the fix, not removed by hand: two ended `error` sessions restored from the base build's
@@ -272,3 +272,5 @@ drift). Evidence is the code at c3517d1.
 - **Closed:** 2026-12-10T08:12:00Z — PR #10 (base main), code head c3517d1
 - **ci: pass #10@c3517d1 (test (macos-latest) 48496719893; windows-build 48496719893; test (ubuntu-latest) 48496719893; lint 48496719893)** — attempt 1 failed (test (macos-latest): TestHookGate p99 14.62 ms > 10 ms, the known load flake, LEDGER
   OPEN FINDINGS; internal/hook untouched); passed on the one re-run.
+
+> Redacted 2026-12-10T09:08:58Z: 1 item(s) replaced by placeholders under ADR-020 (LEDGER GATE DECISIONS 2026-12-10T08:35:54Z); earlier commits keep the original text.
