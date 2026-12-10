@@ -53,8 +53,8 @@ artefact requires `public`; the rest require `engineered` (BM-STATUS-01's readin
 
 | verdict | count |
 |---|---|
-| MET | 125 |
-| MET-DIFFERENTLY | 3 (REQ-C-10 ADR-024, REQ-CL-10 ADR-026, REQ-F-9 ADR-026) |
+| MET | 121 |
+| MET-DIFFERENTLY | 7 (REQ-C-10 ADR-024, REQ-CL-10 ADR-026, REQ-F-9 ADR-026; after the run-ledger read, §9: REQ-AR-2 ADR-017, REQ-UI-2 ADR-012, REQ-PO-8 ADR-021, REQ-D-9 ADR-018) |
 | MET-ENGINEERED | 16 |
 | PARTIAL | 5 (REQ-D-17, REQ-CL-7, REQ-CL-8, REQ-CF-3, REQ-PL-2) |
 | MISSING | 0 |
@@ -71,6 +71,9 @@ Of the 150 active ids:
 MET-ENGINEERED is not counted as MET. Highest layer reached: **public**, for the v1.0.0 release, the tap formula
 and the smoke install (§3).
 
+The pre-read matrix (commit `cf4dda4`) had MET 125 and MET-DIFFERENTLY 3. Both sums were the same then. §9 lists
+the four re-verdicts the run-ledger read caused.
+
 ### 2.2 By family
 
 | family | MET | MET-DIFFERENTLY | MET-ENGINEERED | PARTIAL | MISSING | AT-RISK-INTEGRATION | WAIVED | N/A-RATIONALE | total |
@@ -79,19 +82,19 @@ and the smoke install (§3).
 | E | 2 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 2 |
 | ST | 11 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 11 |
 | A | 26 | 0 | 0 | 0 | 0 | 0 | 0 | 1 | 27 |
-| AR | 13 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 13 |
+| AR | 12 | 1 | 0 | 0 | 0 | 0 | 0 | 0 | 13 |
 | AG | 2 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 2 |
-| PO | 13 | 0 | 0 | 0 | 0 | 0 | 0 | 1 | 14 |
+| PO | 12 | 1 | 0 | 0 | 0 | 0 | 0 | 1 | 14 |
 | C | 11 | 1 | 0 | 0 | 0 | 0 | 0 | 0 | 12 |
-| D | 8 | 0 | 11 | 1 | 0 | 0 | 0 | 0 | 20 |
+| D | 7 | 1 | 11 | 1 | 0 | 0 | 0 | 0 | 20 |
 | B | 2 | 0 | 1 | 0 | 0 | 0 | 0 | 0 | 3 |
-| UI | 4 | 0 | 2 | 0 | 0 | 0 | 0 | 0 | 6 |
+| UI | 3 | 1 | 2 | 0 | 0 | 0 | 0 | 0 | 6 |
 | CL | 7 | 1 | 0 | 2 | 0 | 0 | 0 | 0 | 10 |
 | CF | 2 | 0 | 0 | 1 | 0 | 0 | 0 | 0 | 3 |
 | F | 7 | 1 | 0 | 0 | 0 | 0 | 0 | 1 | 9 |
 | PL | 3 | 0 | 0 | 1 | 0 | 0 | 0 | 0 | 4 |
 | TS | 6 | 0 | 1 | 0 | 0 | 0 | 1 | 0 | 8 |
-| **all** | **125** | **3** | **16** | **5** | **0** | **0** | **1** | **3** | **153** |
+| **all** | **121** | **7** | **16** | **5** | **0** | **0** | **1** | **3** | **153** |
 
 The MET-ENGINEERED rows and their owed legs, every one an OPEN row in DEFERRALS.md that names the id:
 
@@ -150,13 +153,13 @@ What a per-ticket lens cannot see: seams between tickets, fields or files with t
 | S2 | degraded mode → daemon catch-up | T9, T7, T12 | Each side is tested: `TestDegradedModeEndToEnd` (the real binary posts through a terminal-notifier shim) and `TestDaemonAdoptsDegradedBanner` (the daemon adopts a banner from a fake notifier's list). Nothing has run the real `-list` output of a degraded post into a real daemon start. On Linux, duplicates are by design (ADR-024 Consequences: no list in the protocol). | CAP.3 (composed test: hook-post via shim, the shim's `-list` returns it, `daemon run` adopts without re-posting) |
 | S3 | config reload vs keys added by later tickets | T6 vs T4/T7/T8/T10 | T6's `reload` re-applies its own keys: `[notify]` and the poll intervals. `[notifier]` (T7/T12) and `sources.config_dirs` (T3/T4) are not reloaded; `[focus]` needs no reload because `focus` loads the config per click. → REQ-CF-3 PARTIAL. | CAP.3 fix |
 | S4 | Linux `daemon status` printer vs T12's systemd data | T6 vs T12 | T12 taught `Service.Labels()` the systemd unit (`internal/daemon/service.go:135`). T6's printer still overwrites every Linux state with "launchd is macOS only" (`cmd/claude-beckon/daemon.go:217`). On Linux, `daemon status` never shows the unit's real state. → REQ-PL-2 PARTIAL. | CAP.3 fix |
-| S5 | init/uninstall across T3/T6/T7/T11/T12 and Homebrew's service | T3, T6, T7, T11, T12, T13 | The round trips are green on darwin and linux (`TestInitUninstallRoundTrip*`), and so are the CI brew rehearsals (macOS init-after defers; Linux init-first leaves one daemon). Gap: on Linux with `brew services`, doctor warns "claude-beckon.service is not installed; run `claude-beckon init`" (`internal/daemon/systemd.go:188`). That advice creates the double service the README and the formula caveats forbid. → REQ-CL-8 PARTIAL. ADR-026 accepted that init cannot see the Linux brew unit; it did not cover doctor's advice. | CAP.3 fix (recognise a running daemon outside init's unit) |
+| S5 | init/uninstall across T3/T6/T7/T11/T12 and Homebrew's service | T3, T6, T7, T11, T12, T13 | The round trips are green on darwin and linux (`TestInitUninstallRoundTrip*`), and so are the CI brew rehearsals (macOS init-after defers; Linux init-first leaves one daemon). Gap: on Linux with `brew services`, doctor warns "claude-beckon.service is not installed; run `claude-beckon init`" (`internal/daemon/systemd.go:188`). That advice creates the double service the README and the formula caveats forbid. → REQ-CL-8 PARTIAL. ADR-026 accepted that init cannot see the Linux brew unit; it did not cover doctor's advice. *Post-read (runs/T13.md E5):* in the Linux init-first case Homebrew's unit keeps restarting the refused daemon (exit 2, no `RestartPreventExitStatus=2`). | CAP.3 fix (recognise a running daemon outside init's unit); the restart loop: CAP.3 decides (e.g. a lock refusal under a service manager exits without a retry) or accepts it with the README's warning |
 | S6 | dual-owned files in the state dir | T6, T8, T9 | Spec §3.2 names the daemon as the only writer of `events.log`. The degraded-mode child also appends to it (`daemon.AppendEvent`, `cmd/claude-beckon/degraded.go:115`), and both may rotate it. `focus.json` is focus's own file, which §3.2 does not list. Neither is `state.json`/`mutes.json`, so REQ-AR-2 holds; the rotation race is benign (append-only lines, a lost line at worst). | accept (note it in the D-CAP.1-1 spec text) |
 | S7 | the build tail itself | decompose-spec vs OPEN FINDINGS | Six OPEN FINDINGS route spec corrections to "REC" (Ghostty 1.4, `focus --banner`, AppArmor, the Homebrew label, REQ-CL-10's list, REQ-CF-3). This build's tail is `minimal`, which has no REC row, so those amendments had no landing ticket. | D-CAP.1-1 (opened) |
 | S8 | cross-cutting ids subsumed by adapter rows | T8, T10 vs REQ-PR-3/D-2/D-4/TS-7 | The owed live legs are carried by per-adapter rows (D-T8-3, D-T10-1…7, D-T10-9). Those rows name only the adapter ids, so REQ-PR-3, REQ-D-2, REQ-D-4 and REQ-TS-7 had no row naming their owed legs. | D-CAP.1-2 (opened) |
 | S9 | `auto` main terminal (T8) vs T10's terminals | T8, T10 | `MainTerminal` counts only iTerm2/Terminal.app sessions (`internal/focus/focus.go:248`). `newTab` opens tabs only there (`internal/focus/attach.go:42`). Ghostty/WezTerm/kitty as `attach_terminal` activate the app. → REQ-D-17 PARTIAL. | defer: D-T10-10 (existing; GATE-ACCEPT) |
 | S10 | load-sensitive tests | T2, T5, T12 | `TestHookGate` and `TestRunEndsByTheDeadline` (T2), `TestStatusLineGate` (T5), and the two cmd integration tests (T12) are load-sensitive. The OPEN FINDINGS record them; no fix landed. All passed here at load ≈ 36, the three cmd tests twice under `-race`. A red on a busy runner would block a release PR for no product reason. | CAP.3 (harden the tests, never the budgets) |
-| S11 | privacy guard vs the release pipeline | T8b, T13 | GoReleaser's changelog (`use: git`) pulls every commit subject since the start of the repo into v1.0.0's notes. The commit-msg hook only covers commits made after T8b. `RELEASING.md` has a manual `privacy-check --text` step for the notes. P6 found the published notes and formula clean. No CI job checks release notes. | accept (manual checklist step; P6 evidence) |
+| S11 | privacy guard vs the release pipeline | T8b, T13 | ~~GoReleaser's changelog (`use: git`) pulls every commit subject since the start of the repo into v1.0.0's notes.~~ *Corrected post-read (runs/T13.md E6–E7):* the release ran with `--release-notes` (CHANGELOG's 1.0.0 section, privacy-checked before the publish), so the git changelog config was not used. `RELEASING.md`'s `privacy-check --text` step is manual. P6 found the published notes and formula clean. No CI job checks release notes, and a future release run without `--release-notes` would fall back to every commit subject. | accept (manual checklist step; P6 evidence) |
 | S12 | the spec's REQ-CL-7 step 6 vs `notify --test` | T7, T12 | One test banner, aimed at the terminal running `init`. The other terminals hosting live sessions get no pre-flight. → REQ-CL-7 PARTIAL. | accept as deviation (GATE-ACCEPT; CAP.3 writes the ADR) |
 | S13 | docs drift across tickets | T9, T10, T13 | `docs/CAPABILITIES.md` §15.2 "Screen-lock detection" still points at D-T9-2 (WONTFIX, superseded by D-T9-4); its Linux section names D-T12-1 (superseded by D-T12-3). | DOC row |
 
@@ -169,7 +172,7 @@ What a per-ticket lens cannot see: seams between tickets, fields or files with t
 | 3 | REQ-CF-3 | PARTIAL | live reload covers `[notify]` and the poll intervals only (S3) | **CAP.3 fix**; if CAP.3 judges swapping the delivery adapter live unsafe: accept that part with an ADR and the D-CAP.1-1 amendment |
 | 4 | REQ-D-17 | PARTIAL | no attach tab in Ghostty/WezTerm/kitty; `auto` counts only iTerm2/Terminal (S9) | **defer**: D-T10-10 (existing), GATE-ACCEPT decides |
 | 5 | REQ-CL-7 | PARTIAL | step 6 pre-flights one terminal, not each hosting live sessions (S12) | **accept as deviation** at GATE-ACCEPT (ADR by CAP.3); doctor's per-terminal automation rows are the compensating control |
-| 6 | REQ-C-10, REQ-CL-10, REQ-F-9 | MET-DIFFERENTLY | AppArmor-confined notify-send (ADR-024); README's superset list (ADR-026 §7); pinned Homebrew label, Linux unit unseen (ADR-026) | **accept** at GATE-ACCEPT list (a); spec text via D-CAP.1-1 |
+| 6 | REQ-C-10, REQ-CL-10, REQ-F-9; REQ-AR-2, REQ-UI-2, REQ-PO-8, REQ-D-9 | MET-DIFFERENTLY | AppArmor-confined notify-send (ADR-024); README's superset list (ADR-026 §7); pinned Homebrew label, Linux unit unseen (ADR-026); `notify --test` posts directly (ADR-017); `status --json` envelope (ADR-012); storm guard counts sessions (ADR-021); attach reuse by the process table (ADR-018) | **accept** at GATE-ACCEPT list (a); spec text via D-CAP.1-1 for the first three |
 | 7 | REQ-D-3, REQ-UI-6, REQ-D-4 | MET-ENGINEERED | deviations in kind recorded in ADR-022 (Ghostty 1.4), ADR-023 (`--banner`), ADR-018 (Terminal.app window) behind owed live legs | GATE-ACCEPT (legs) + D-CAP.1-1 (spec text) |
 | 8 | 16 MET-ENGINEERED rows | MET-ENGINEERED | live/human legs (table in §2.2) | GATE-ACCEPT list (b): owner operator, trigger GATE-ACCEPT |
 | 9 | REQ-TS-1 | WAIVED(ADR-025) | §15.1 #10 interactive usage-limit fixture | waived; revisit trigger in ADR-025; GATE-ACCEPT list (c) records it |
@@ -194,8 +197,16 @@ What a per-ticket lens cannot see: seams between tickets, fields or files with t
 ## 7. Independence
 
 The verdicts of `COVERAGE_MATRIX.csv`, this document's §1–§6 and the D-CAP.1 rows were committed before any
-`docs/build/runs/*`, `docs/build/pr/*` or `BUILD_INDEX.md` narrative was read. That commit is the first commit on
-`stevenvitali/claude-beckon-cap1`; its sha and `date -u` are in §8, which was appended after the read.
+`docs/build/runs/*`, `docs/build/pr/*` or `BUILD_INDEX.md` narrative was read:
+
+- **Matrix commit:** `cf4dda480f005de57da1737ba8cffebd4856ba0b`, the first commit on
+  `stevenvitali/claude-beckon-cap1`. Committer time 2026-12-10T19:30:29Z; pushed 19:30:34Z (`git ls-remote`).
+- **That commit's matrix** has sha256 `57e3e5be332b7b41298f22974d5a21b82d9d27d8fbcd11318f2f1fcec7324147`.
+- **First run-ledger read:** `ls docs/build/runs docs/build/pr` and `BUILD_INDEX.md`, at 2026-12-10T19:30:38Z
+  (`date -u`).
+
+Changes made after the read are only in §9, the §2 roll-ups recomputed from them, rows 6 of §5, and the S5/S11
+cells of §4. Each is marked there; `git diff cf4dda4 -- docs/build/` shows them all.
 
 ## 8. Deferrals opened
 
@@ -205,3 +216,35 @@ The verdicts of `COVERAGE_MATRIX.csv`, this document's §1–§6 and the D-CAP.1
   D-T10-1…7 and D-T10-9 (S8). Owner: the operator. Trigger: GATE-ACCEPT.
 
 None closed (CAP.1 closes nothing; CAP.3 owns closure).
+
+## 9. Cross-check against the run ledgers (after the matrix commit)
+
+Read after `cf4dda4`: `BUILD_INDEX.md`, and in `docs/build/runs/*.md` each ledger's gap table, its "Deviations"
+lines, and the evidence entries for the leads above (T5, T6, T7, T8, T9, T13 in part). Findings:
+
+1. **Confirmed.** These hold as recorded:
+   - CF-3 (S3): T6's gap table marks its reload "met" at engineered, before later tickets added keys. That is the
+     per-ticket lens the seam hunt is for.
+   - PL-2's `daemon status` text (S4) and CL-8's Linux brew-unit advice (S5): T13 E4/E5 saw both in CI and left
+     them as OPEN FINDINGS.
+   - S2: T9 E2 ran degraded mode live, with no daemon, and posted twice. No returning daemon adopted those
+     banners, so the adoption leg has still never run composed.
+   - No per-ticket gap table records a partial or missed row. All five PARTIALs here are cross-ticket or late.
+2. **Re-verdicted.** Four rows went MET → MET-DIFFERENTLY. Each deviation is recorded in an ADR that names the id,
+   and each run ledger called it a deviation. CAP.1's pre-read pass took the ADRs' `Requirement ids` headers as
+   coverage and missed these Decision-level deviations:
+   - REQ-AR-2 (ADR-017, runs/T7.md): `notify --test` posts directly.
+   - REQ-UI-2 (ADR-012, runs/T5.md): the `--json` envelope `{schema, source, sessions}`.
+   - REQ-PO-8 (ADR-021, runs/T9.md): a session's replacing banners count once.
+   - REQ-D-9 (ADR-018, runs/T8.md): attach reuse by the process table, not the registry's watched flag.
+
+   An ADR-wide sweep for deviation wording (`deviat|literal reading|MET-DIFF|instead of`) found no others. Both
+   sums are unchanged (128 satisfied, 144 engineering closed). The four go to the GATE-ACCEPT list (a).
+3. **Annotated, verdict unchanged.**
+   - REQ-D-18 reads HID idle and the lock through `ioreg` (the spec's fallback), not IOKit (ADR-001, ADR-021). It
+     stays MET-ENGINEERED (D-T9-4).
+   - S11's premise about the release notes was wrong (corrected in §4). S5 gains the Linux restart-loop
+     observation.
+4. **Not changed by the read:** the five PARTIALs, the 16 MET-ENGINEERED rows, the WAIVED row, D-CAP.1-1 and
+   D-CAP.1-2.
+
