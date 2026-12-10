@@ -1,5 +1,5 @@
 # GATE-G1 readout
-Status: PENDING   <!-- the ONLY line that may change: → SIGNED | PASSED | SKIPPED-BY-OPERATOR | NOT-PASSABLE -->
+Status: PASSED   <!-- the ONLY line that may change: → SIGNED | PASSED | SKIPPED-BY-OPERATOR | NOT-PASSABLE -->
 
 > An operator or authorized human record supplies the decision; an agent must not sign or assume silence is
 > approval.
@@ -52,3 +52,8 @@ SKIPPED-BY-OPERATOR (proceed to T9 without passing; the rows stay owed) · NOT-P
 <!-- agent-drafted:end -->
 
 ## Signature   <!-- appended at signing; nothing above is edited or deleted -->
+Operator decision (verbatim, received 2026-12-10T07:03:35Z via CLI chat + CLI question tool): "you can do the gate-G1 tests yourself. I mark \"PASSED\" if you have no objections. please finish the build" · after the objections: "Fix first, then PASSED (Recommended)" · "I'll allow it; re-test (Recommended)"; D-T8-2: "New trigger: iTerm2 ≥ 3.7 (Recommended)" (received 2026-12-10T08:30:16Z)
+GATE DECISIONS row: 2026-12-10T08:30:16Z | GATE-G1 (disposition PASSED; pre-authorization and waiver rows 2026-12-10T07:03:35Z)
+Operator confirmation of agent-drafted text: none received — the agent-drafted block above (sha256:ca66fc66bc07) is NOT operator-confirmed; it is context, not the decision.
+Conditions met (recorded by the orchestrator): T8a merged CI-green; fixed binary live with no false crash over 35.8 min; Terminal.app click → exact tab 0.34–0.51 s (AXPress, 3 clean runs). Live evidence: docs/build/reports/GATE-G1-live-evidence.md.
+Signed by: the operator. Recorded by claude-code/claude-opus-5-5[1m]/subagent, which does not sign.
