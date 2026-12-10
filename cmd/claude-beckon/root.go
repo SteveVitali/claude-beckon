@@ -6,6 +6,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"runtime"
 	"syscall"
 	"time"
@@ -82,6 +83,10 @@ type globals struct {
 	// self is this process's ancestor pids and tty, for notify --test; nil
 	// reads them from the process table.
 	self func() (ancestors []int, tty string)
+	// watchSize, when set, is the terminal size watch draws for, on its
+	// streams as given (no raw mode); watchTick replaces its poll interval.
+	watchSize func() (int, int)
+	watchTick time.Duration
 	// ran is set once cobra has parsed flags and arguments and is about to
 	// run a command; an error before that point is a usage error.
 	ran bool
@@ -93,7 +98,8 @@ func osGlobals() *globals {
 	if runtime.GOOS == "darwin" {
 		mac = &macTools{search: notify.SearchPath(home, paths.OSEnv), osascript: notify.OsascriptPath,
 			lsregister: notify.LsregisterPath, iterm2: "/Applications/iTerm.app/Contents/Info.plist",
-			open: focus.OpenPath, ps: focus.PSPath, apps: focus.DefaultApps(home), ioreg: presence.IORegPath}
+			open: focus.OpenPath, ps: focus.PSPath, apps: focus.DefaultApps(home), ioreg: presence.IORegPath,
+			appDirs: []string{"/Applications", filepath.Join(home, "Applications")}, defaults: DefaultsPath}
 	}
 	return &globals{env: paths.OSEnv, home: home, goos: runtime.GOOS, uid: os.Getuid(), spawn: osSpawn, usage: osUsage,
 		managed: claudecode.ManagedSettingsPath(runtime.GOOS), mac: mac,
@@ -154,8 +160,7 @@ func newRootCmd(g *globals) *cobra.Command {
 	root.PersistentFlags().BoolVar(&g.noColor, "no-color", false,
 		"print without colour (NO_COLOR in the environment does the same)")
 	root.AddCommand(newInitCmds(g)...)
-	root.AddCommand(stubCommands()...)
-	root.AddCommand(newStatusCmd(g), newDaemonCmd(g), newConfigCmd(g), newVersionCmd(), newHookCmd(g),
+	root.AddCommand(newStatusCmd(g), newWatchCmd(g), newMenubarCmd(g), newDaemonCmd(g), newConfigCmd(g), newVersionCmd(), newHookCmd(g),
 		newNotifyCmd(g), newDoctorCmd(g), newFocusCmd(g))
 	root.AddCommand(newMuteCmds(g)...)
 	root.AddCommand(newHookPostCmd(g))

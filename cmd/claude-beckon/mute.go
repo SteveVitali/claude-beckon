@@ -67,6 +67,17 @@ func (g *globals) runMute(out io.Writer, verb, arg string, d time.Duration) erro
 	if s == nil {
 		return fmt.Errorf("no session matches %q (claude-beckon status lists them)", arg)
 	}
+	what, err := g.request(verb, *s, d)
+	if err != nil {
+		return err
+	}
+	fmt.Fprintln(out, what)
+	return nil
+}
+
+// request spools one mute, unmute or snooze command for s, for d (zero: no
+// expiry), and says what it asked for.
+func (g *globals) request(verb string, s state.Session, d time.Duration) (string, error) {
 	now, dir := g.clock(), paths.StateDir(g.env, g.home)
 	c := spool.Command{Cmd: verb, Banner: s.Banner}
 	if d > 0 {
@@ -74,10 +85,10 @@ func (g *globals) runMute(out io.Writer, verb, arg string, d time.Duration) erro
 		c.Until = &until
 	}
 	if _, err := spool.WriteCommand(spool.Dir(dir), c, now, os.Getpid()); err != nil {
-		return fmt.Errorf("ask the daemon: %w", err)
+		return "", fmt.Errorf("ask the daemon: %w", err)
 	}
 	what := map[string]string{spool.CmdMute: "muted ", spool.CmdUnmute: "unmuted ", spool.CmdSnooze: "snoozed "}[verb] +
-		sessionLabel(*s)
+		sessionLabel(s)
 	switch {
 	case verb == spool.CmdSnooze && d > 0:
 		what += fmt.Sprintf(" until its state next changes, or %s at the latest", c.Until.Local().Format("15:04"))
@@ -88,11 +99,10 @@ func (g *globals) runMute(out io.Writer, verb, arg string, d time.Duration) erro
 	case verb == spool.CmdMute:
 		what += " until you unmute it"
 	}
-	fmt.Fprintln(out, what)
 	if !store.DaemonUp(dir, now) {
-		fmt.Fprintln(out, "the daemon is not running: it applies this when it starts")
+		what += "\nthe daemon is not running: it applies this when it starts"
 	}
-	return nil
+	return what, nil
 }
 
 // findSession is the session arg names: a live one first (status's order),

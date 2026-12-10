@@ -37,6 +37,10 @@ type macTools struct {
 	// ioreg reads HID idle and the screen lock for the daemon's presence
 	// check (T9); "" leaves presence off.
 	ioreg string
+	// appDirs are where SwiftBar and xbar are looked for, and defaults reads
+	// SwiftBar's plugin folder (T11, REQ-UI-6).
+	appDirs  []string
+	defaults string
 }
 
 // testWait is how long `notify --test` waits for terminal-notifier: long

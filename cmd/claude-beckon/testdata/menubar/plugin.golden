@@ -1,0 +1,11 @@
+1▲ 1✖ 1◆ 1● 1◐ | emojize=false symbolize=false
+---
+▲ infra [work] · blocked: permission · rm -rf build · 45s | emojize=false symbolize=false shell="/opt/beckon/bin/claude-beckon" param1=focus param2=--banner param3=beckon.a1a1a1a1a1a1 terminal=false refresh=true
+✖ nightly · error: rate_limit · 12m | emojize=false symbolize=false shell="/opt/beckon/bin/claude-beckon" param1=focus param2=--banner param3=beckon.b2b2b2b2b2b2 terminal=false refresh=true
+◆ docs ¦ notes · finished · 5h02m · 5m | emojize=false symbolize=false shell="/opt/beckon/bin/claude-beckon" param1=focus param2=--banner param3=beckon.c3c3c3c3c3c3 terminal=false refresh=true
+● api [work] · working · Bash: make test · 1m | emojize=false symbolize=false shell="/opt/beckon/bin/claude-beckon" param1=focus param2=--banner param3=beckon.d4d4d4d4d4d4 terminal=false refresh=true
+◐ drive · 1 shell running · 4h51m | emojize=false symbolize=false shell="/opt/beckon/bin/claude-beckon" param1=focus param2=--banner param3=beckon.e5e5e5e5e5e5 terminal=false refresh=true
+○ notes · idle · 3h00m | emojize=false symbolize=false shell="/opt/beckon/bin/claude-beckon" param1=focus param2=--banner param3=beckon.f6f6f6f6f6f6 terminal=false refresh=true
+---
+Open watch | shell="/opt/beckon/bin/claude-beckon" param1=watch terminal=true
+Refresh | refresh=true

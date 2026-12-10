@@ -1,0 +1,27 @@
+{
+ "schema": 1,
+ "source": "daemon",
+ "sessions": [
+  {"key": "/c:101:1", "banner": "beckon.a1a1a1a1a1a1", "agent": "claude-code", "config_dir": "/home/u/.claude-work", "profile": "work",
+   "pid": 101, "kind": "interactive", "name": "infra", "state": "blocked", "since": "2026-12-09T11:59:15Z",
+   "block": {"kind": "permission", "since": "2026-12-09T11:59:15Z", "detail": "rm -rf build"}, "seen": false, "hooked": true,
+   "terminal": {"tty": "/dev/ttys004", "env": {"TERM_PROGRAM": "Apple_Terminal"}}},
+  {"key": "/c:102:1", "banner": "beckon.b2b2b2b2b2b2", "agent": "claude-code", "config_dir": "/home/u/.claude",
+   "pid": 102, "kind": "background", "job": "5d705e9a1234", "name": "nightly", "state": "error", "since": "2026-12-09T11:48:00Z",
+   "error": "rate_limit", "seen": false, "hooked": true},
+  {"key": "/c:103:1", "banner": "beckon.c3c3c3c3c3c3", "agent": "claude-code", "config_dir": "/home/u/.claude",
+   "pid": 103, "kind": "interactive", "name": "docs | notes", "state": "done", "since": "2026-12-09T11:55:00Z",
+   "last_episode": 18120000000000, "seen": false, "hooked": true, "terminal": {"env": {"TERM_PROGRAM": "zed"}}},
+  {"key": "/c:104:1", "banner": "beckon.d4d4d4d4d4d4", "agent": "claude-code", "config_dir": "/home/u/.claude-work", "profile": "work",
+   "pid": 104, "kind": "interactive", "name": "api", "state": "working", "since": "2026-12-09T11:58:30Z",
+   "detail": "Bash: make test", "seen": false, "hooked": true,
+   "terminal": {"env": {"TERM_PROGRAM": "iTerm.app", "ITERM_SESSION_ID": "w1t2p0:E3C0CE82"}}},
+  {"key": "/c:105:1", "banner": "beckon.e5e5e5e5e5e5", "agent": "claude-code", "config_dir": "/home/u/.claude",
+   "pid": 105, "kind": "interactive", "name": "drive", "state": "background", "since": "2026-12-09T07:09:00Z",
+   "tasks": [{"id": "b7", "type": "shell", "detail": "sleep 30"}], "seen": false, "hooked": true,
+   "terminal": {"env": {"TERM_PROGRAM": "iTerm.app", "ITERM_SESSION_ID": "w1t0p13:E3C0CE82"}}},
+  {"key": "/c:106:1", "banner": "beckon.f6f6f6f6f6f6", "agent": "claude-code", "config_dir": "/home/u/.claude",
+   "pid": 106, "kind": "interactive", "cwd": "/home/u/src/notes", "state": "idle", "since": "2026-12-09T09:00:00Z",
+   "seen": true, "hooked": true}
+ ]
+}
