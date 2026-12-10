@@ -73,12 +73,13 @@ func (g *globals) installSteps(cfg config.Config, exe string) []doctor.Step {
 			hooks = append(hooks, h)
 		}
 	}
-	return []doctor.Step{doctor.HooksStep{Agents: hooks, Exe: exe, Home: g.home}, g.service(exe)}
+	return []doctor.Step{doctor.HooksStep{Agents: hooks, Exe: exe, Home: g.home}, g.service(exe), g.bootstrapStep(cfg, exe)}
 }
 
 func (g *globals) agentOptions(cfg config.Config, exe string) []claudecode.Option {
 	return []claudecode.Option{claudecode.WithHome(g.home), claudecode.WithEnv(g.env),
-		claudecode.WithConfigDirs(cfg.Sources.ConfigDirs), claudecode.WithExecutable(exe)}
+		claudecode.WithConfigDirs(cfg.Sources.ConfigDirs), claudecode.WithExecutable(exe),
+		claudecode.WithManagedSettings(g.managed)}
 }
 
 func (g *globals) runInit(out io.Writer, o doctor.Options, uninstall bool) error {

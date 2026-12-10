@@ -238,6 +238,12 @@ func Key(configDir string, pid int, start time.Time) string {
 	return fmt.Sprintf("%s:%d:%d", configDir, pid, sec)
 }
 
+// TestBannerKey is the key of `notify --test`'s banner for the live session
+// with key (or, with no session, for "tty:<tty>"): its own group, so a test
+// never replaces the session's real banner, and in the banner-key charset,
+// so the click command can carry it (REQ-AR-12, ADR-017).
+func TestBannerKey(key string) string { return BannerKey("test:" + key) }
+
 // BannerKey is "beckon." + the first 12 hex digits of SHA-256(key) (S-4).
 func BannerKey(key string) string {
 	sum := sha256.Sum256([]byte(key))

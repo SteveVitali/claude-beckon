@@ -14,7 +14,6 @@ import (
 
 	"github.com/SteveVitali/claude-beckon/internal/config"
 	"github.com/SteveVitali/claude-beckon/internal/daemon"
-	"github.com/SteveVitali/claude-beckon/internal/notify"
 	"github.com/SteveVitali/claude-beckon/internal/paths"
 )
 
@@ -84,10 +83,7 @@ func (g *globals) daemonRun(stderr io.Writer) error {
 	if label != daemon.Label && label != daemon.BrewLabel {
 		label = ""
 	}
-	n := g.notifier
-	if n == nil {
-		n = notify.None{} // the delivery adapters arrive in T7 (terminal-notifier) and T12
-	}
+	n := g.delivery(cfg, exe)
 	d, err := daemon.Open(daemon.Options{
 		StateDir:   paths.StateDir(g.env, g.home),
 		LoadConfig: func() (config.Config, config.Report) { return g.loadConfig() },
@@ -158,7 +154,7 @@ func (g *globals) daemonStop(out io.Writer) error {
 	return nil
 }
 
-// daemonStatusJSON is `daemon status --json`, for doctor (T7) and scripts.
+// daemonStatusJSON is `daemon status --json`, for scripts.
 type daemonStatusJSON struct {
 	Daemon   daemon.Status        `json:"daemon"`
 	Services []daemon.LabelStatus `json:"services"`

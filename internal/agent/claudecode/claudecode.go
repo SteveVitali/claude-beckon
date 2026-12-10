@@ -36,6 +36,8 @@ type Adapter struct {
 	claude string
 	// agentsTimeout bounds one `claude agents --json` run.
 	agentsTimeout time.Duration
+	// managed is the managed settings file doctor reads; empty reads none.
+	managed string
 	// registry caches registry records by file, re-read on a size or mtime
 	// change (REQ-A-4).
 	mu       sync.Mutex

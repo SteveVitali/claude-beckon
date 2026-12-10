@@ -5,29 +5,14 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
-	"runtime"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/SteveVitali/claude-beckon/internal/agent"
+	"github.com/SteveVitali/claude-beckon/internal/shim"
 )
-
-// shim writes a fake claude (REQ-TS-3) that records its argv and
-// CLAUDE_CONFIG_DIR and prints body.
-func shim(t *testing.T, body string) (bin, log string) {
-	t.Helper()
-	if runtime.GOOS == "windows" {
-		t.Skip("shell shims")
-	}
-	dir := t.TempDir()
-	bin, log = filepath.Join(dir, "claude"), filepath.Join(dir, "argv.log")
-	script := "#!/bin/sh\nprintf '%s|%s\\n' \"$*\" \"$CLAUDE_CONFIG_DIR\" >> '" + log + "'\n" + body + "\n"
-	if err := os.WriteFile(bin, []byte(script), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	return bin, log
-}
 
 // The shape `claude agents --json` printed on 2026-12-09 (note 01 F5).
 const agentsJSON = `[
@@ -37,16 +22,17 @@ const agentsJSON = `[
 ]`
 
 func TestListSessions(t *testing.T) {
-	bin, log := shim(t, "cat <<'EOF'\n"+agentsJSON+"\nEOF")
+	claude := shim.New(t, "", "claude", "CLAUDE_CONFIG_DIR") // REQ-TS-3
+	claude.Answer("", agentsJSON+"\n", 0)
+	bin := claude.Path
 	dir := "/Users/u/.claude episteme"
 	t.Setenv("CLAUDE_CONFIG_DIR", "/should/not/leak")
 	obs, err := New(WithClaude(bin)).ListSessions(context.Background(), dir)
 	if err != nil || len(obs) != 3 {
 		t.Fatalf("%v %v", obs, err)
 	}
-	got, _ := os.ReadFile(log)
-	if strings.TrimSpace(string(got)) != "agents --json|"+dir {
-		t.Errorf("argv/env %q", got)
+	if c := claude.Calls(); len(c) != 1 || !slices.Equal(c[0].Args, []string{"agents", "--json"}) || c[0].Env["CLAUDE_CONFIG_DIR"] != dir {
+		t.Errorf("argv/env %+v", c)
 	}
 	if o := obs[0]; o.Session.PID != 0 || o.SessionKind != agent.Background || o.Job != "9b8673b8" || o.Status != agent.StatusUnknown || o.Unknown {
 		t.Errorf("parked entry %+v", o)
@@ -66,19 +52,21 @@ func TestListSessions(t *testing.T) {
 
 func TestListSessionsFailures(t *testing.T) {
 	var pe *agent.PollError
-	for name, body := range map[string]string{
-		"exit":    "echo 'boom' >&2; exit 3",
-		"garbage": "echo 'not json'",
+	for name, answer := range map[string]func(*shim.Shim){
+		"exit":    func(s *shim.Shim) { s.Answer("", "", 3); s.Stderr("", "boom") },
+		"garbage": func(s *shim.Shim) { s.Answer("", "not json\n", 0) },
 	} {
-		bin, _ := shim(t, body)
-		_, err := New(WithClaude(bin)).ListSessions(context.Background(), "/d")
+		claude := shim.New(t, "", "claude")
+		answer(claude)
+		_, err := New(WithClaude(claude.Path)).ListSessions(context.Background(), "/d")
 		if !errors.As(err, &pe) || !pe.Unavailable || pe.Source != agent.FromAgents {
 			t.Errorf("%s: %v", name, err)
 		}
 	}
-	bin, _ := shim(t, "exec sleep 5")
+	slow := shim.New(t, "", "claude")
+	slow.Sleep("", "5")
 	start := time.Now()
-	_, err := New(WithClaude(bin), WithAgentsTimeout(200*time.Millisecond)).ListSessions(context.Background(), "/d")
+	_, err := New(WithClaude(slow.Path), WithAgentsTimeout(200*time.Millisecond)).ListSessions(context.Background(), "/d")
 	if err == nil || time.Since(start) > 3*time.Second {
 		t.Errorf("timeout not enforced: %v after %v", err, time.Since(start))
 	}

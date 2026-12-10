@@ -21,3 +21,5 @@ One row per ADR, numeric order. Regenerate with `build-memory adr-index`
 | [ADR-013](ADR-013-daemon-loop-durability-and-command-channel.md) | The daemon loop — durability, the start sequence, timers and the command channel | T6 | Accepted |
 | [ADR-014](ADR-014-policy-engine-notifier-interface-and-banner-schema.md) | The policy engine, the notifier interface and the banner key + click schema | T6 | Accepted |
 | [ADR-015](ADR-015-daemon-service-launchd-labels-and-lock.md) | The daemon service — launchd labels, the LaunchAgent, and the single-instance lock | T6 | Accepted |
+| [ADR-016](ADR-016-terminal-notifier-adapter-fallback-and-shims.md) | The terminal-notifier adapter — literal values, the osascript fallback, registration and the shim harness | T7 | Accepted |
+| [ADR-017](ADR-017-notify-test-key-and-doctor-report-shape.md) | `notify --test`'s banner key and direct post; the `doctor` report shape | T7 | Accepted |

@@ -9,6 +9,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -20,6 +21,7 @@ import (
 	"github.com/SteveVitali/claude-beckon/internal/notify"
 	"github.com/SteveVitali/claude-beckon/internal/paths"
 	"github.com/SteveVitali/claude-beckon/internal/proc"
+	"github.com/SteveVitali/claude-beckon/internal/shim"
 	"github.com/SteveVitali/claude-beckon/internal/spool"
 	"github.com/SteveVitali/claude-beckon/internal/state"
 	"github.com/SteveVitali/claude-beckon/internal/store"
@@ -759,4 +761,66 @@ func (l *listerAgent) DiscoverConfigDirs() ([]string, error) { return l.dirs, ni
 func (l *listerAgent) ListSessions(_ context.Context, dir string) ([]agent.Observation, error) {
 	*l.calls = append(*l.calls, dir)
 	return nil, nil
+}
+
+// D-T6-2, REQ-PO-6, REQ-C-12: a terminal-notifier macOS does not let post
+// is one health banner a day, which the osascript fallback carries; and the
+// start reconciles with terminal-notifier's own list (REQ-C-8). Shims stand
+// in for both programs (REQ-TS-3).
+func TestNotifierHealth(t *testing.T) {
+	r := newRig(t)
+	tn, osa := shim.New(t, "", "terminal-notifier"), shim.New(t, "", "osascript")
+	tn.Answer("-diagnose", "terminal-notifier 3.1.0\n\n  authorization       denied\n", 3)
+	tn.Answer("-list", "", 0)
+	tn.Answer("", "", 3)
+	tn.Stderr("", "Notifications are turned off for this application.")
+	opt := r.options()
+	opt.Notifier = notify.NewMac(&notify.TerminalNotifier{Path: tn.Path, Exe: "/opt/beckon/bin/claude-beckon"}, notify.Osascript{Path: osa.Path}, "")
+	d, err := Open(opt)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer d.Close()
+	if err := d.Start(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if l := tn.CallsOf("-list"); len(l) != 1 || !slices.Equal(l[0], []string{"-list", "ALL"}) {
+		t.Errorf("start reconciles with -list ALL: %q", tn.Argvs())
+	}
+	health := func() (n int, body string) {
+		for _, a := range osa.Argvs() {
+			if i := slices.Index(a, "--"); i >= 0 && a[i+3] == "Notifications need you" {
+				n, body = n+1, a[i+1]
+			}
+		}
+		return n, body
+	}
+	// The check runs off the loop: Start returns before -diagnose answers,
+	// and a later step posts its result.
+	settle := func() {
+		t.Helper()
+		for deadline := time.Now().Add(10 * time.Second); d.checking; {
+			if time.Now().After(deadline) {
+				t.Fatal("the notifier check never finished")
+			}
+			time.Sleep(5 * time.Millisecond)
+			r.step(d)
+		}
+	}
+	settle()
+	if n, body := health(); n != 1 || body != notify.ProblemDenied {
+		t.Fatalf("%d health posts through osascript at start (body %q):\n%q", n, body, osa.Argvs())
+	}
+	r.now = r.now.Add(HealthEvery)
+	r.step(d)
+	settle()
+	if n, _ := health(); n != 1 || len(tn.CallsOf("-diagnose")) != 2 {
+		t.Errorf("%d posts: once a day (%d checks)", n, len(tn.CallsOf("-diagnose")))
+	}
+	r.now = r.now.Add(24 * time.Hour)
+	r.step(d)
+	settle()
+	if n, _ := health(); n != 2 {
+		t.Errorf("%d posts: the next day posts again", n)
+	}
 }

@@ -7,12 +7,8 @@ import "github.com/spf13/cobra"
 // tickets fill in RunE without restructuring it. Until then a stub exits 2
 // (REQ-CL-5) — except focus, which always exits 0 (REQ-CL-6). The hook is
 // real (hook.go), and so are init and uninstall (init.go), status
-// (status.go) and daemon (daemon.go).
+// (status.go), daemon (daemon.go), notify (notify.go) and doctor (doctor.go).
 func stubCommands() []*cobra.Command {
-	doctor := stub("doctor", "Check every part of the install and report the evidence")
-	doctor.Flags().Bool("json", false, "emit machine-readable output")
-	doctor.Flags().Bool("fix", false, "repair what can be repaired")
-
 	watch := stub("watch", "Live full-screen view of every session")
 
 	focus := stub("focus [NAME]", "Bring you to a session's terminal", native)
@@ -28,17 +24,12 @@ func stubCommands() []*cobra.Command {
 	snooze := stub("snooze SESSION", "Silence a session until its state next changes")
 	snooze.Flags().String("for", "", "snooze for at most this long, e.g. 30m")
 
-	notify := stub("notify", "Post a sample banner whose click runs the real focus path", native)
-	notify.Flags().Bool("test", false, "post a test banner for the current terminal session")
-	notify.Flags().String("kind", "", "the banner to post: blocked, done or error")
-
 	menubar := group("menubar", "Install or remove the SwiftBar/xbar menubar plugin")
 	menubarInstall := stub("install", "Write the plugin into the menubar app's plugin folder")
 	menubarInstall.Flags().String("app", "", "swiftbar or xbar (default: the one installed)")
 	menubar.AddCommand(menubarInstall, stub("uninstall", "Remove the plugin"))
 
-	return []*cobra.Command{doctor, watch, focus, mute, unmute, snooze,
-		notify, menubar}
+	return []*cobra.Command{watch, focus, mute, unmute, snooze, menubar}
 }
 
 type stubOpt func(*cobra.Command)

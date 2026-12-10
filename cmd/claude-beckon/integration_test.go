@@ -251,7 +251,9 @@ func TestDaemonProcessKillAndRestart(t *testing.T) {
 	root, _ := filepath.EvalSymlinks(t.TempDir())
 	home := filepath.Join(root, "Steve V's home")
 	stateDir := filepath.Join(home, "state dir")
-	base := []string{"HOME=" + home, "PATH=/usr/bin:/bin", paths.EnvStateDir + "=" + stateDir}
+	// A real `daemon run` would post through the machine's terminal-notifier:
+	// nothing is posted from a test.
+	base := []string{"HOME=" + home, "PATH=/usr/bin:/bin", paths.EnvStateDir + "=" + stateDir, "CLAUDE_BECKON_NO_NOTIFY=1"}
 	evs := readTraces(t)["I1-interactive"]
 
 	start := func() *exec.Cmd {

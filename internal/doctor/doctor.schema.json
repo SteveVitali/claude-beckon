@@ -1,0 +1,48 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "claude-beckon/doctor.schema.json",
+  "title": "claude-beckon doctor --json",
+  "description": "The output of `claude-beckon doctor --json` (REQ-CL-8), schema 1.",
+  "type": "object",
+  "required": ["schema", "checks", "fixed"],
+  "additionalProperties": false,
+  "properties": {
+    "schema": {"const": 1},
+    "checks": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["check", "status", "evidence"],
+        "additionalProperties": false,
+        "properties": {
+          "check": {"type": "string", "minLength": 1},
+          "status": {"enum": ["ok", "warn", "FAIL", "info"]},
+          "evidence": {"type": "string"}
+        }
+      }
+    },
+    "fixed": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["step", "actions"],
+        "additionalProperties": false,
+        "properties": {
+          "step": {"type": "string", "minLength": 1},
+          "actions": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["outcome", "text"],
+              "additionalProperties": false,
+              "properties": {
+                "outcome": {"enum": ["info", "unchanged", "skipped", "changed", "refused", "failed"]},
+                "text": {"type": "string"}
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

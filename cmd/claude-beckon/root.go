@@ -57,12 +57,21 @@ type globals struct {
 	// osGlobals sets launchctl, so a test can never touch launchd.
 	launchctl daemon.Launchctl
 	uid       int
-	// notifier is the daemon's delivery adapter (nil: none until T7),
-	// daemonCtx ends `daemon run` (nil: SIGINT/SIGTERM), and signal asks a
-	// daemon run by hand to stop (nil: refused).
+	// notifier replaces the delivery adapter in tests (nil: the one the
+	// config and mac choose), daemonCtx ends `daemon run` (nil:
+	// SIGINT/SIGTERM), and signal asks a daemon run by hand to stop (nil:
+	// refused).
 	notifier  notify.Notifier
 	daemonCtx context.Context
 	signal    func(pid int) error
+	// mac are the programs that post on macOS, and managed Claude Code's
+	// managed settings file doctor reads; only osGlobals sets them, so no
+	// test posts a banner or reads the machine's files (notify.go).
+	mac     *macTools
+	managed string
+	// self is this process's ancestor pids and tty, for notify --test; nil
+	// reads them from the process table.
+	self func() (ancestors []int, tty string)
 	// ran is set once cobra has parsed flags and arguments and is about to
 	// run a command; an error before that point is a usage error.
 	ran bool
@@ -70,7 +79,13 @@ type globals struct {
 
 func osGlobals() *globals {
 	home, _ := os.UserHomeDir()
+	var mac *macTools
+	if runtime.GOOS == "darwin" {
+		mac = &macTools{search: notify.SearchPath(home, paths.OSEnv), osascript: notify.OsascriptPath,
+			lsregister: notify.LsregisterPath, iterm2: "/Applications/iTerm.app/Contents/Info.plist"}
+	}
 	return &globals{env: paths.OSEnv, home: home, goos: runtime.GOOS, uid: os.Getuid(),
+		managed: claudecode.ManagedSettingsPath(runtime.GOOS), mac: mac,
 		launchctl: func(args ...string) ([]byte, error) {
 			return exec.Command("/bin/launchctl", args...).CombinedOutput()
 		},
@@ -129,7 +144,8 @@ func newRootCmd(g *globals) *cobra.Command {
 		"print without colour (NO_COLOR in the environment does the same)")
 	root.AddCommand(newInitCmds(g)...)
 	root.AddCommand(stubCommands()...)
-	root.AddCommand(newStatusCmd(g), newDaemonCmd(g), newConfigCmd(g), newVersionCmd(), newHookCmd(g))
+	root.AddCommand(newStatusCmd(g), newDaemonCmd(g), newConfigCmd(g), newVersionCmd(), newHookCmd(g),
+		newNotifyCmd(g), newDoctorCmd(g))
 	return root
 }
 
