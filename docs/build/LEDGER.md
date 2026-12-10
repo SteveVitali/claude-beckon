@@ -34,7 +34,7 @@ autonomy:        checkpoint
 mergePolicy:     AUTO-BOTTOM-UP           # NONE | OPERATOR | AUTO-BOTTOM-UP
 round:           1
 harness:         claude-code/claude-opus-5-5[1m]/subagent   # optional: <harness>/<model-id>/<tier>
-updatedAt:       2026-12-10T08:52:44Z
+updatedAt:       2026-12-10T08:53:15Z
 ```
 
 ## OPEN FINDINGS
@@ -70,6 +70,7 @@ updatedAt:       2026-12-10T08:52:44Z
 | 2026-12-10T08:34:53Z | HUMAN-H1 | human | repo visibility | "I've already made it public, so we may want to scrub now and let me know if anything sensitive got leaked" (CLI question tool, free text) | fact: SteveVitali/claude-beckon is PUBLIC (GitHub: public since 2026-12-09T07:39:44Z, 0 forks); H1 item 2 (visibility) answered as public. The scrub request is tentative → restated with options as a yes/no question before any scrub (BM-GATE-06); leak audit run (gitleaks over all refs + PR text: no credentials) | decision |
 | 2026-12-10T08:34:53Z | HUMAN-H1 | human | tag v1.0.0 + release + tap commit | "Authorise, if all green" (CLI question tool) | T13 may tag v1.0.0, publish the GitHub release and commit the homebrew-tap formula · expires: T13 · voided-by: any of T9–T12 not landing CI-green, a new blocking finding, the HOMEBREW_TAP_TOKEN secret not provided (provided: yes/no recorded only), or the operator revoking it | pre-authorization |
 | 2026-12-10T08:35:54Z | HUMAN-H1 | human | scrub of the public repo | "Forward scrub + guard (Recommended)" (CLI question tool, after the leak-audit restatement) | insert a ticket before T9 that redacts the operator's real session titles and other-project names from the current tree (frozen/protected records get an appended redaction ADR + redaction notes, never a history rewrite) and adds a guard so no later worker commits real session titles, prompts or other-project names; old commits keep the text (no force-push, no history rewrite) | decision |
+| 2026-12-10T08:53:15Z | HUMAN-H1 | human | tap token (H1 item 1) | "how did all my claude-as, claude-hibernate, claude-readout repos publish to homebrew? just use the token they used, wherever it lives on this machine" (CLI chat) | provided: yes — the machine's `gh` keyring credential (gh:github.com), the one that pushed claude-as 0.1.0–0.3.1 and claude-hibernate 1.0.0 to SteveVitali/homebrew-tap directly; claude-readout's tap PAT exists only as that repo's Actions secret (unreadable). Reading (orchestrator): T13 publishes the v1.0.0 tap formula from this machine with that credential passed in process memory only (e.g. `HOMEBREW_TAP_TOKEN=$(gh auth token)` for a local goreleaser run, or a direct tap commit), never printed, never written to a file, log or GitHub secret (a repo-wide `repo`+`workflow` token does not go into a public repo's Actions secrets); T13 may still ship release.yml for later CI releases with a tap-scoped PAT. Supersedes the "HOMEBREW_TAP_TOKEN secret not provided" voiding clause of the 2026-12-10T08:34:53Z tag pre-authorization | decision |
 
 ## RETURN PASS
 
