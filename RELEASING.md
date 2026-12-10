@@ -1,0 +1,109 @@
+# Releasing claude-beckon
+
+Releases are built by [GoReleaser](https://goreleaser.com/) from a tag, and published by a maintainer: from a
+clean checkout of the tag on their own machine, or with the `release` workflow started by hand. **A tag push
+starts nothing** — no workflow has a tag trigger, so tagging and publishing can never race each other
+(ADR-026).
+
+## Versioning
+
+Semver. The version is not stored in any file: GoReleaser stamps it from the tag (`-X main.version=…`, with the
+commit and the commit date), and `claude-beckon version` prints all three. A `go install` build says `dev`.
+
+## What a release publishes
+
+- a GitHub release with four archives — `claude-beckon_<version>_{darwin,linux}_{amd64,arm64}.tar.gz`, each
+  holding the binary, README.md, LICENSE and CHANGELOG.md — and `checksums.txt` over exactly those four;
+- `Formula/claude-beckon.rb` in [SteveVitali/homebrew-tap](https://github.com/SteveVitali/homebrew-tap), generated
+  by GoReleaser's `brews:` with the terminal-notifier dependency (macOS only) and the `service` block that
+  `brew services` runs (`claude-beckon daemon run`);
+- nothing for Windows: the two Windows zips are built into `dist/` and not uploaded (the Windows binary runs
+  `status` only).
+
+`install.sh` reads the release through GitHub's API and verifies the archive against `checksums.txt`; it needs no
+change per release.
+
+## Checklist
+
+1. **Green on main.** CI is green on the commit you will tag: macOS and Linux tests, the Windows build, lint, the
+   privacy job, the release rehearsal and the brew rehearsal (the snapshot's formula installed with `brew`,
+   `brew services start`, `doctor`, on macOS and Linux runners).
+
+2. **Before tagging, on a Mac with the release in front of you:**
+   - Claude Code versions in use changed since the last release? Re-record the golden traces
+     (`tools/trace-capture`, `testdata/traces/`) and run the suite against them (spec §15.3).
+   - Update `docs/CAPABILITIES.md`: each terminal row verified or documented-only, with its evidence (REQ-PR-9).
+   - The Linux GNOME check (REQ-PL-2, once per release): on a GNOME desktop, a blocked session's banner appears,
+     a second post replaces it, clicking it focuses the pane, and `notify --test` reports the click.
+
+3. **Rehearse:**
+
+   ```bash
+   scripts/release-check.sh
+   ```
+
+   It runs `goreleaser release --snapshot --clean` (all six builds, the formula rendered into `dist/`, nothing
+   published), then checks the archives, `checksums.txt`, that the binaries report their version and a `go install`
+   build reports `dev`, the formula's dependency, service and digests, and that `install.sh` installs this build
+   from a local directory and refuses a tampered or unlisted archive. CI runs it on every pull request.
+
+4. **Finish the changelog.** Give the top section of `CHANGELOG.md` its version and date (`date -u +%F`), merge
+   that to main, and wait for green. Write the release notes from it and check them for private text:
+
+   ```bash
+   awk '/^## \[/{n++} n==1' CHANGELOG.md > /tmp/notes.md
+   tools/privacy-check.sh --text /tmp/notes.md
+   ```
+
+5. **Tag the merge commit on main** (annotated) and push the tag:
+
+   ```bash
+   git fetch origin
+   git tag -a v1.2.3 -m "claude-beckon v1.2.3" <merge commit>
+   git push origin v1.2.3
+   ```
+
+6. **Publish from a clean checkout of the tag:**
+
+   ```bash
+   git worktree add /tmp/beckon-v1.2.3 v1.2.3
+   cd /tmp/beckon-v1.2.3
+   GITHUB_TOKEN="$(gh auth token)" HOMEBREW_TAP_TOKEN="$(gh auth token)" \
+     goreleaser release --clean --release-notes /tmp/notes.md
+   ```
+
+   The tokens exist only in that one process's environment: never echo them, never put them in a file, a log or
+   a repository secret. Without `HOMEBREW_TAP_TOKEN` the GitHub release is published and the formula is only
+   rendered into `dist/`. A prerelease tag (`v1.3.0-rc.1`) never moves the tap.
+
+   *Or with Actions:* start the `release` workflow for the tag (Actions → release → Run workflow). It re-runs the
+   tests on the tagged tree first. For the tap it needs a `HOMEBREW_TAP_TOKEN` secret holding a fine-grained token
+   with `contents: write` on `SteveVitali/homebrew-tap` only — never a broad personal token in this public
+   repository's secrets. Without it, the formula is not pushed.
+
+7. **Verify:**
+   - the release has the four archives and `checksums.txt`, and the digests match (`shasum -a 256 -c`);
+   - the tap has one new commit, `claude-beckon v1.2.3`, changing only `Formula/claude-beckon.rb`;
+   - `sh install.sh --version v1.2.3 --prefix "$(mktemp -d)"` installs it and `version` reports `1.2.3`;
+   - start the **post-release smoke** workflow with the version: on clean macOS and Linux runners it runs
+     `brew install SteveVitali/tap/claude-beckon`, `brew services start claude-beckon` and `doctor`
+     (`scripts/brew-smoke.sh`), and keeps their output as an artifact.
+
+   Do not `brew install` or `brew services start` on a machine that already runs beckon from `init`: a second
+   daemon is refused, but the two services fight over it.
+
+## Rolling back
+
+```bash
+gh release delete v1.2.3 --yes --cleanup-tag   # the release and its tag
+git -C <tap clone> revert <tap commit> && git -C <tap clone> push   # the formula
+```
+
+Record what happened in `CHANGELOG.md` and fix forward with a new patch version; never reuse a tag.
+
+## The formula
+
+`brews:` is deprecated in GoReleaser in favour of `homebrew_casks:`, and kept on purpose: a cask does not install
+on Linuxbrew, quarantines unsigned binaries and has no `service` block. Deprecated options go only in a GoReleaser
+major; revisit before v3. The formula installs prebuilt binaries, so it carries per-platform `url`/`sha256` pairs;
+the tap's other formulae may build from source, and the two styles coexist.

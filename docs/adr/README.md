@@ -31,3 +31,4 @@ One row per ADR, numeric order. Regenerate with `build-memory adr-index`
 | [ADR-023](ADR-023-watch-tui-and-menubar-plugin.md) | The `watch` view on golang.org/x/term, and the SwiftBar/xbar plugin | T11 | Accepted |
 | [ADR-024](ADR-024-linux-tier2-dbus-notify-send-systemd.md) | Linux tier-2: a D-Bus client of our own, notify-send in degraded mode, the systemd user unit | T12 | Accepted |
 | [ADR-025](ADR-025-waive-usage-limit-fixture.md) | Waive the interactive usage-limit fixture (D-T9-3) | HUMAN-H1 boundary (orchestrator); obligation from T4 (D-T4-6) and T9 (D-T9-3) | Accepted |
+| [ADR-026](ADR-026-release-path-formula-and-installer.md) | The release path — a maintainer-run GoReleaser publish, no tag trigger, the formula's service, the installer | T13 | Accepted |
