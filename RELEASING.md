@@ -33,8 +33,8 @@ release, and verifies the archive against `checksums.txt`; it needs no change pe
    - Claude Code versions in use changed since the last release? Re-record the golden traces
      (`tools/trace-capture`, `testdata/traces/`) and run the suite against them (spec §15.3).
    - Update `docs/CAPABILITIES.md`: each terminal row verified or documented-only, with its evidence (REQ-PR-9).
-   - Close, or re-defer with the operator, the `docs/tickets/DEFERRALS.md` rows due before this tag (v1.0.1:
-     the owed live checks D-GA-1…D-GA-15).
+   - Close, or re-defer with the operator, the `docs/tickets/DEFERRALS.md` rows due before this tag (v1.1.0:
+     the owed live checks D-V101-1…D-V101-15; v1.0.1 shipped without them by the operator's decision).
    - The Linux GNOME check (REQ-PL-2, once per release): on a GNOME desktop, a blocked session's banner appears,
      a second post replaces it, clicking it focuses the pane, and `notify --test` reports the click.
 

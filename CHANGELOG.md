@@ -7,7 +7,12 @@ was verified on real machines and what is known not to be — and the project fo
 
 ## [Unreleased]
 
-Fixes from the capstone closure (CAP.3). Not yet released.
+## [1.0.1] — 2026-12-11
+
+Fixes from the capstone closure (CAP.3). They are checked by the test suite and the release and brew rehearsals
+on clean macOS and Linux runners. The live checks still owed since 1.0.0 (other terminals and editors, iTerm2 3.7,
+presence at the screen, a click after sleep, SwiftBar, `watch` over SSH, the GNOME check) were not run for this
+release; `docs/CAPABILITIES.md` keeps those rows documented-only.
 
 ### Fixed
 
@@ -84,5 +89,6 @@ First release.
 - **On Linux, `init` cannot see Homebrew's systemd unit:** run the daemon through one of them (README).
 - **Windows:** built, not published; `status` only.
 
-[Unreleased]: https://github.com/SteveVitali/claude-beckon/compare/v1.0.0...HEAD
+[Unreleased]: https://github.com/SteveVitali/claude-beckon/compare/v1.0.1...HEAD
+[1.0.1]: https://github.com/SteveVitali/claude-beckon/compare/v1.0.0...v1.0.1
 [1.0.0]: https://github.com/SteveVitali/claude-beckon/releases/tag/v1.0.0

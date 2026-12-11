@@ -14,9 +14,8 @@ claude-hibernate / claude-as family and is published on `SteveVitali/homebrew-ta
   state is `docs/build/LEDGER.md` (`CURRENT STATE`).
 - **The spec is v1.1** (`docs/claude-beckon-spec.md`, GATE-ACCEPT amendments A-1…A-8). It is canonical: change
   it only through a spec amendment (decompose-spec's protocol, recorded in `docs/tickets/00_MANIFEST.md`).
-- **Unreleased on main:** CAP.3's fixes, in `CHANGELOG.md` `## [Unreleased]`, ship as v1.0.1. The owed live checks
-  `D-GA-1`…`D-GA-15` in `docs/tickets/DEFERRALS.md` are due before the v1.0.1 tag. `RELEASING.md` is the
-  release process.
+- **Released:** v1.0.1 (CAP.3's fixes). The owed live checks `D-V101-1`…`D-V101-15` in
+  `docs/tickets/DEFERRALS.md` are due before the v1.1.0 tag. `RELEASING.md` is the release process.
 
 ## Architecture
 
