@@ -140,8 +140,8 @@ func (f *Focuser) iterm2(r *Result, uuid, tty string) {
 	case err != nil:
 		r.step("iTerm2 AppleScript: %v", err)
 	case out == "pane":
-		r.Adapter, r.Level = ITerm2, Pane
 		r.step("iTerm2 selected session %s", orTTY(uuid, tty))
+		f.raise(r, ITerm2, Pane)
 		return
 	default:
 		r.step("iTerm2 has no session %s", orTTY(uuid, tty))
@@ -162,13 +162,24 @@ func (f *Focuser) terminal(r *Result, tty string) {
 	case err != nil:
 		r.step("Terminal AppleScript: %v", err)
 	case out == "tab":
-		r.Adapter, r.Level = Terminal, Tab
 		r.step("Terminal selected the tab on %s", tty)
+		f.raise(r, Terminal, Tab)
 		return
 	default:
 		r.step("Terminal has no tab on %s", tty)
 	}
 	f.activate(r, Terminal)
+}
+
+// raise activates term through LaunchServices after its AppleScript selected
+// the session's window and ran `activate`: that activate brings the
+// application forward but can leave the operator on another Space, away from
+// the window (a full-screen one above all), where open switches to the
+// window's Space. The script already reached level, so a failing open does
+// not lower it.
+func (f *Focuser) raise(r *Result, term string, level Level) {
+	f.activate(r, term)
+	r.Adapter, r.Level = term, level
 }
 
 func orTTY(uuid, tty string) string {
@@ -216,8 +227,8 @@ func (f *Focuser) ghostty(r *Result, tty string) {
 		case err != nil:
 			r.step("Ghostty AppleScript: %v", err)
 		case out == "pane":
-			r.Adapter, r.Level = Ghostty, Pane
 			r.step("Ghostty focused the terminal on %s", tty)
+			f.raise(r, Ghostty, Pane)
 			return
 		default:
 			r.step("Ghostty has no terminal on %s", tty)
