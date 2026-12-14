@@ -7,6 +7,11 @@ was verified on real machines and what is known not to be — and the project fo
 
 ## [Unreleased]
 
+## [1.0.2] — 2026-12-14
+
+One fix, checked by the test suite and the release and brew rehearsals. The live checks owed since 1.0.0 are still
+owed, and `docs/CAPABILITIES.md` keeps those rows documented-only.
+
 ### Fixed
 
 - **macOS, banner click from another Space:** clicking a banner now takes you to the session's iTerm2, Terminal.app
@@ -96,6 +101,7 @@ First release.
 - **On Linux, `init` cannot see Homebrew's systemd unit:** run the daemon through one of them (README).
 - **Windows:** built, not published; `status` only.
 
-[Unreleased]: https://github.com/SteveVitali/claude-beckon/compare/v1.0.1...HEAD
+[Unreleased]: https://github.com/SteveVitali/claude-beckon/compare/v1.0.2...HEAD
+[1.0.2]: https://github.com/SteveVitali/claude-beckon/compare/v1.0.1...v1.0.2
 [1.0.1]: https://github.com/SteveVitali/claude-beckon/compare/v1.0.0...v1.0.1
 [1.0.0]: https://github.com/SteveVitali/claude-beckon/releases/tag/v1.0.0
