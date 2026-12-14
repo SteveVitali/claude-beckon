@@ -57,8 +57,9 @@ release, and verifies the archive against `checksums.txt`; it needs no change pe
    tools/privacy-check.sh --text /tmp/notes.md
    ```
 
-   GoReleaser's own changelog is disabled (`.goreleaser.yaml`), so a publish without `--release-notes` has only
-   the release footer as its body, never the commit subjects. A prerelease needs its own section too (`## [1.3.0-rc.1] — <date>`):
+   GoReleaser's changelog step reads the `--release-notes` file; its own commit-subject changelog is filtered to
+   nothing (`.goreleaser.yaml`, ADR-033), so a publish without `--release-notes` has only an empty `## Changelog`
+   heading and the release footer as its body, never the commit subjects. A prerelease needs its own section too (`## [1.3.0-rc.1] — <date>`):
    `release-notes.sh` reads the exact version and fails without it, and so does the Actions path.
 
 5. **Tag the merge commit on main** (annotated) and push the tag:
@@ -91,6 +92,8 @@ release, and verifies the archive against `checksums.txt`; it needs no change pe
 
 7. **Verify:**
    - the release has the four archives and `checksums.txt`, and the digests match (`shasum -a 256 -c`);
+   - the release body is the notes and the footer (`gh release view v1.2.3 --json body --jq .body`), not the
+     footer alone;
    - the tap has one new commit, `claude-beckon v1.2.3`, changing only `Formula/claude-beckon.rb`;
    - `sh install.sh --version v1.2.3 --prefix "$(mktemp -d)"` installs it and `version` reports `1.2.3`;
    - start the **post-release smoke** workflow with the version: on clean macOS (Apple silicon and Intel) and

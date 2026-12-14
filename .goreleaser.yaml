@@ -77,10 +77,15 @@ snapshot:
   version_template: "{{ incpatch .Version }}-snapshot-{{ .ShortCommit }}"
 
 # The release notes are CHANGELOG.md's section for the tag, privacy-checked and passed with --release-notes
-# (scripts/release-notes.sh, RELEASING.md, release.yml). GoReleaser's own changelog would publish every commit
-# subject since the last tag, which no privacy check has read: it is off (CAP.3, seam S11).
+# (scripts/release-notes.sh, RELEASING.md, release.yml). GoReleaser reads that file in its changelog step, so the
+# step stays on (`disable: true` skips it and publishes the footer alone, ADR-033). Its own changelog would
+# publish every commit subject since the last tag, which no privacy check has read: the filter below matches no
+# text, so a publish without --release-notes has an empty "## Changelog" heading instead (CAP.3, seam S11).
 changelog:
-  disable: true
+  use: git
+  filters:
+    include:
+      - '[^\x00-\x{10FFFF}]'
 
 release:
   github:
