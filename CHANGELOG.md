@@ -7,6 +7,13 @@ was verified on real machines and what is known not to be — and the project fo
 
 ## [Unreleased]
 
+### Fixed
+
+- **macOS, banner click from another Space:** clicking a banner now takes you to the session's iTerm2, Terminal.app
+  or Ghostty window when it sits on another desktop or in full screen. Before, the click selected the pane but left
+  you where you were. After its AppleScript selects the pane, `focus` now activates the terminal through `open -b`,
+  which switches to that window's Space.
+
 ## [1.0.1] — 2026-12-11
 
 Fixes from the capstone closure (CAP.3). They are checked by the test suite and the release and brew rehearsals

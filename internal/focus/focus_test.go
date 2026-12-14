@@ -59,7 +59,8 @@ func iterm(tty string) *Target {
 }
 
 // iTerm2 by the ITERM_SESSION_ID UUID (tty as fallback), through static
-// AppleScript with both as argv, exact pane, nothing else run (REQ-D-2).
+// AppleScript with both as argv, exact pane, then iTerm2 is activated by
+// open, which switches to the window's Space (REQ-D-2).
 func TestITerm2ByUUID(t *testing.T) {
 	r := newRig(t)
 	r.osa.Answer("", "pane\n", 0)
@@ -70,7 +71,7 @@ func TestITerm2ByUUID(t *testing.T) {
 	if got, want := r.osa.Argvs(), [][]string{osa.Argv(ITermFocus, uuid, "/dev/ttys023")}; !slices.EqualFunc(got, want, slices.Equal) {
 		t.Errorf("osascript %q", got)
 	}
-	if len(r.open.Argvs())+len(r.it.Argvs()) != 0 {
+	if want := []string{r.ran()[0], "open -b com.googlecode.iterm2"}; !slices.Equal(r.ran(), want) {
 		t.Errorf("ran %q", r.ran())
 	}
 	if s := res.Scripts[ITerm2]; s.Code != 0 || s.At.IsZero() {
@@ -107,6 +108,20 @@ func TestTerminalByTTY(t *testing.T) {
 	}
 	if got := r.osa.Argvs(); len(got) != 1 || !slices.Equal(got[0], osa.Argv(TerminalFocus, "/dev/ttys031")) {
 		t.Errorf("osascript %q", got)
+	}
+	if got := r.open.Argvs(); len(got) != 1 || !slices.Equal(got[0], []string{"-b", "com.apple.Terminal"}) {
+		t.Errorf("open %q", got)
+	}
+}
+
+// A failing open after the script selected the pane keeps the pane: the
+// script's own activate already brought the application forward.
+func TestRaiseFailureKeepsLevel(t *testing.T) {
+	r := newRig(t)
+	r.osa.Answer("", "pane", 0)
+	r.open.Answer("", "", 1)
+	if res := r.focus(iterm("/dev/ttys023")); res.Level != Pane || res.Adapter != ITerm2 || len(r.open.Argvs()) != 1 {
+		t.Errorf("%+v ran %q", res, r.ran())
 	}
 }
 

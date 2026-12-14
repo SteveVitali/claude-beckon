@@ -185,7 +185,7 @@ func TestFocusSelectorsAndFallback(t *testing.T) {
 	// auto: the only live interactive session runs in Terminal.app
 	res := r.run("focus", "--banner", gone.Banner)
 	if res.code != 0 || !strings.Contains(res.stdout, "(exited): app (app)") ||
-		!slices.Equal(r.open.Argvs()[0], []string{"-b", "com.apple.Terminal"}) {
+		!slices.Equal(r.open.Argvs()[len(r.open.Argvs())-1], []string{"-b", "com.apple.Terminal"}) {
 		t.Errorf("exited: %+v %q", res, r.open.Argvs())
 	}
 	// seen still goes to the daemon: it clears a gone session's banner

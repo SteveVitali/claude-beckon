@@ -235,7 +235,7 @@ func TestGhostty(t *testing.T) {
 			if c.scripts == 1 && !slices.Equal(r.osa.Argvs()[0], osa.Argv(GhosttyFocus, "/dev/ttys012")) {
 				t.Errorf("argv %q", r.osa.Argvs())
 			}
-			if c.level == App && !slices.Equal(r.open.Argvs()[0], []string{"-b", "com.mitchellh.ghostty"}) {
+			if !slices.Equal(r.open.Argvs()[0], []string{"-b", "com.mitchellh.ghostty"}) {
 				t.Errorf("open %q", r.open.Argvs())
 			}
 		})
