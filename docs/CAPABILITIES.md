@@ -16,10 +16,10 @@ unverified at release is shipped and listed as such here and in the README.
 
 | Terminal | Identity captured (hook env, REQ-CL-3) | Focus (adapter) | Granularity | Timing | Presence input (REQ-D-18) | Status |
 |---|---|---|---|---|---|---|
-| iTerm2 3.6.5 | `ITERM_SESSION_ID` (UUID), tty | AppleScript by session UUID, else tty (REQ-D-2) | pane | 0.31 s (`focus`); 0.24 s (banner click) | AppleScript current session (id, tty) | **verified**, live-executed: T8 run ledger E3; GATE-G1 evidence §3 (banner pressed by AXPress, not a human finger) |
+| iTerm2 3.6.5 | `ITERM_SESSION_ID` (UUID), tty | AppleScript by session UUID, else tty (REQ-D-2), then app activate (`open -b`, v1.0.2) | pane | 0.31 s (`focus`); 0.24 s (banner click) | AppleScript current session (id, tty) | **verified**, live-executed: T8 run ledger E3; GATE-G1 evidence §3 (banner pressed by AXPress, not a human finger) |
 | iTerm2 ≥ 3.7 | same | `it2 session focus <uuid>`, then app activate (REQ-B-3) | pane | — | same | documented-only: D-V101-1 (the operator's iTerm2 is 3.6.5) |
-| Terminal.app | tty | AppleScript tab by tty, raise window (REQ-D-11) | tab | 0.33 s (`focus`); 0.34–0.51 s (banner click) | AppleScript selected tab's tty | **verified**, live-executed: T8 E3; GATE-G1 re-test 08:14–08:15Z by banner press (D-T8-1) |
-| Ghostty ≥ 1.4 | `TERM_PROGRAM=ghostty`, tty | AppleScript `focus` on the terminal whose tty matches (REQ-D-3); < 1.4 (1.3's preview dictionary has no terminal tty, ADR-022), or a refused script: app activate | pane | — | AppleScript focused terminal of the front window (1.4+) | documented-only: D-V101-3 (not installed) |
+| Terminal.app | tty | AppleScript tab by tty, raise window (REQ-D-11), then app activate (`open -b`, v1.0.2) | tab | 0.33 s (`focus`); 0.34–0.51 s (banner click) | AppleScript selected tab's tty | **verified**, live-executed: T8 E3; GATE-G1 re-test 08:14–08:15Z by banner press (D-T8-1) |
+| Ghostty ≥ 1.4 | `TERM_PROGRAM=ghostty`, tty | AppleScript `focus` on the terminal whose tty matches (REQ-D-3), then app activate (`open -b`, v1.0.2); < 1.4 (1.3's preview dictionary has no terminal tty, ADR-022), or a refused script: app activate | pane | — | AppleScript focused terminal of the front window (1.4+) | documented-only: D-V101-3 (not installed) |
 | tmux (any outer terminal) | `TMUX` (socket), `TMUX_PANE` | the pane's tty must be the session's (an inherited `TMUX` routes to the session's own terminal instead); `switch-client -c <most recent client> -t %N` + `select-window`/`select-pane`, then the outer terminal by the client's tty (a `tmux -CC` control client: iTerm2 activated); no client: attach tab in the main terminal; any failure: the application above the session, else the main terminal (REQ-D-13, ADR-022) | pane (outer tab via iTerm2, Terminal.app, Ghostty; other outer terminals: app) | — | frontmost terminal's current tab tty = a client's tty, and that client's pane is the session's (by tty; by `TMUX_PANE` when the tty is unknown) | documented-only: D-V101-4 (not installed) |
 | WezTerm | `TERM_PROGRAM=WezTerm`, `WEZTERM_PANE` | `wezterm cli --no-auto-start activate-pane --pane-id N`, then app activate (REQ-D-14); one WezTerm instance (beckon does not capture `WEZTERM_UNIX_SOCKET`, so a second instance's panes are not reached) | pane | — | frontmost (Launch Services) + `wezterm cli list-clients` focused pane | documented-only: D-V101-5 (not installed) |
 | kitty | `KITTY_WINDOW_ID`, `KITTY_LISTEN_ON` | `kitten @ --to <unix socket> focus-window --match id:N`, then app activate; no socket: app activate, `doctor` gives the kitty.conf lines (REQ-D-15) | pane | — | frontmost (Launch Services) + `kitten @ ls` focused window | documented-only: D-V101-6 (not installed) |
@@ -96,3 +96,11 @@ is waived for v1 (ADR-032; D-T10-10 WONTFIX). No row's status changed: no new ev
 Re-stated at the v1.0.1 release, 2026-12-11T21:19:13Z (`date -u`): the operator released v1.0.1 without the owed live checks and kept
 them owed, due before the v1.1.0 tag ("Keep owed, before v1.1.0 (Recommended)"). The rows above now name the rows that carry them:
 D-GA-1…D-GA-15 → D-V101-1…D-V101-15, same order. No row's status changed: no new evidence.
+
+Re-stated at the v1.0.2 release, 2026-12-14T19:17:47Z (`date -u`): a banner click for a session whose window sat on another Space
+(another desktop, or a native full-screen window) selected the pane but left the operator on their Space, because
+AppleScript's `activate` does not switch Spaces. After the script selects the pane, the iTerm2 (AppleScript),
+Terminal.app and Ghostty adapters now also activate the application through LaunchServices (`open -b`), which
+switches to the window's Space, as the `it2` path already did (PR #24; engineered: `TestITerm2ByUUID`,
+`TestTerminalByTTY`, `TestGhostty`, `TestRaiseFailureKeepsLevel`). The verified rows' statuses and timings above are
+from before this extra step. The owed live checks stay owed, D-V101-1…D-V101-15, due before the v1.1.0 tag.
