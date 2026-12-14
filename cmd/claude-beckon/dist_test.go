@@ -247,13 +247,25 @@ func TestWorkflowsRehearseAndNeverReleaseOnATag(t *testing.T) {
 }
 
 // CAP.3 seam S11: no publish carries text the privacy check has not read.
-// GoReleaser's commit-subject changelog is off, the release workflow passes
-// CHANGELOG's section as --release-notes only after privacy-check.sh --text has
-// read that same file, and scripts/release-notes.sh extracts the section.
+// GoReleaser's commit-subject changelog is filtered to nothing, its changelog
+// step stays on because it is what reads --release-notes (ADR-033), the release
+// workflow passes CHANGELOG's section as --release-notes only after
+// privacy-check.sh --text has read that same file, and scripts/release-notes.sh
+// extracts the section.
 func TestReleaseNotesArePrivacyChecked(t *testing.T) {
 	gr := yamlBlock(t, repoFile(t, ".goreleaser.yaml"), "changelog")
-	if !regexp.MustCompile(`(?m)^  disable: true\s*$`).MatchString(gr) {
-		t.Errorf(".goreleaser.yaml changelog is not disabled:\n%s", gr)
+	if strings.Contains(gr, "disable:") {
+		t.Errorf(".goreleaser.yaml changelog is disabled, which drops --release-notes:\n%s", gr)
+	}
+	m := regexp.MustCompile(`(?m)^  use: git\n  filters:\n    include:\n      - '([^'\n]+)'\n$`).FindStringSubmatch(gr)
+	if m == nil {
+		t.Fatalf(".goreleaser.yaml changelog has not exactly one include filter:\n%s", gr)
+	}
+	none := regexp.MustCompile(m[1]) // GoReleaser's filters are Go regexps
+	for _, s := range []string{"", "fix(focus): a subject", "release: v1.0.2 changelog", "\xff\xfe", "\U0010FFFF", "\x00"} {
+		if none.MatchString(s) {
+			t.Errorf("the changelog filter %q matches %q: commit subjects would be published", m[1], s)
+		}
 	}
 	wf := repoFile(t, ".github/workflows/release.yml")
 	notes := strings.Index(wf, `scripts/release-notes.sh "$TAG" > "$RUNNER_TEMP/notes.md"`)

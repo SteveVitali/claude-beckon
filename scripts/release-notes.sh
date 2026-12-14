@@ -6,7 +6,7 @@
 # <version> is the tag (v1.2.3) or the version (1.2.3). Prints the body of the `## [1.2.3]` section and exits 0;
 # exits 1 when the changelog has no such section or it is empty. Every publish passes its output to
 # `goreleaser release --release-notes` after `tools/privacy-check.sh --text` has read it (RELEASING.md,
-# .github/workflows/release.yml): GoReleaser's own changelog is disabled, so no commit subject is ever published.
+# .github/workflows/release.yml): GoReleaser's own changelog is filtered to nothing, so no commit subject is ever published.
 set -eu
 
 [ $# -ge 1 ] && [ $# -le 2 ] || { echo "usage: scripts/release-notes.sh <version> [changelog]" >&2; exit 2; }
