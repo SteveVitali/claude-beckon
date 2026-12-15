@@ -54,6 +54,14 @@ a human can drive it by hand from this table alone.
 | 18 | `18_GATE-ACCEPT__sign-accepted-deviations.md` | capstone | gate | Operator signs accepted deviations | STOP |
 | 19 | `19_DOC__docs-refresh.md` | docs | docs | Docs refresh (refresh-repo-docs, then agent-docs) | — |
 
+### Round 2 — 2026-12-15 · Codex and Devin support (spec v1.2, A-10)
+
+| # | file | phase | kind | scope | gate |
+|---|---|---|---|---|---|
+| 20 | `20_AG.1__agent-neutral-plumbing.md` | M8 | ticket | Shared hook file editor, `hook --agent`, agent-process identity, process-table background work and inferred subagents in the engine, the Devin guard on Claude Code's hook, `sources.agents`, agent titles | — |
+| 21 | `21_AG.2__codex-adapter.md` | M8 | ticket | The `codex` adapter: parse, install/uninstall/inspect `hooks.json`, doctor (trust), golden traces | — |
+| 22 | `22_AG.3__devin-adapter.md` | M8 | ticket | The `devin` adapter: parse, install into `config.json`, doctor, golden traces; README/CAPABILITIES/CHANGELOG; live sandbox check | — |
+
 ## Milestone gates
 - **GATE-G1 — MVP dogfood** (after T8, before T9). Criterion quoted verbatim in `09_GATE-G1__mvp-dogfood.md`
   from spec §16 REQ-PR-8 and the M3 exit criterion; its thresholds are pre-registered there.
@@ -184,6 +192,11 @@ Every active id maps to exactly one ticket; reserved ids (REQ-A-7, REQ-F-7, REQ-
 | REQ-AR-13 | T4 |
 | REQ-AG-1 | T1 |
 | REQ-AG-2 | T1 |
+| REQ-AG-3 | AG.2 |
+| REQ-AG-4 | AG.3 |
+| REQ-AG-5 | AG.1 |
+| REQ-AG-6 | AG.1 |
+| REQ-AG-7 | AG.1 |
 | REQ-PO-1 | T6 |
 | REQ-PO-2 | T6 |
 | REQ-PO-3 | T9 |
@@ -280,6 +293,7 @@ Every active id maps to exactly one ticket; reserved ids (REQ-A-7, REQ-F-7, REQ-
 - 2026-12-10 · A-7 · §11.1 REQ-CL-7 step 6 · "Pre-flight Automation for the terminals that host live sessions, by running `notify --test`" → "Post one `notify --test` banner for the terminal running `init`; doctor reports each other terminal's Automation state (REQ-D-12)" · ADR-029; text: `docs/build/CAPSTONE_CLOSURE.md` §4 · spec v1.1 · approver: operator (Steve Vitali), LEDGER GATE DECISIONS 2026-12-10T21:17:22Z "Approve A-1…A-8"
 - 2026-12-10 · A-8 · §3.2 table · `events.log` writer "daemon" → "daemon; degraded-mode child (appends only)"; new row `focus.json` (writer `focus`: the last click's ladder and script results) · CAP.1 S6 (accepted); text: `docs/build/CAPSTONE_CLOSURE.md` §4 · spec v1.1 · approver: operator (Steve Vitali), LEDGER GATE DECISIONS 2026-12-10T21:17:22Z "Approve A-1…A-8"
 - 2026-12-10 · A-9 (REQ-CL-6, exit 0 for a lock-refused daemon under a service manager) · not adopted; exit 2 stays (ADR-027) · approver: operator (Steve Vitali), LEDGER GATE DECISIONS 2026-12-10T21:17:22Z (A-1…A-8 only)
+- 2026-12-15 · A-10 · §3.6 REQ-AG-1, REQ-AG-2 (reworded), new REQ-AG-3…REQ-AG-7; §4.1 note; §10 `sources.agents`; Appendix D hook handler; traceability rows · "v1 ships `claude-code` only" → `claude-code`, `codex`, `devin`, with background work for agents whose `Stop` does not report it · ADR-034 (sandboxed traces) · spec v1.2 · approver: operator (Steve Vitali), in session 2026-12-15T19:07:00Z: "I want devin and codex support as well", then "Research first", then "ok, proceed" after the research summary; tickets AG.1–AG.3 (Round 2)
 
 ## Decomposition decisions
 - **Worker:** `headless · worker=devin/claude-opus-5-5[1m]/xhigh · window=1M · confirmed`. Operator, verbatim
@@ -306,6 +320,7 @@ Every active id maps to exactly one ticket; reserved ids (REQ-A-7, REQ-F-7, REQ-
 
 ## Plan extensions
 (none yet)
+- 2026-12-15 — **Round 2 added** (AG.1–AG.3) for spec amendment A-10 (Codex and Devin support, ADR-034). Cut along the seam: shared plumbing and the engine first, then one ticket per adapter; each adapter's install, doctor and traces travel with it (invariant 8). Size budgets 900 / 700 / 800 changed lines. Built in-session by the operator's coding agent (Devin CLI, Claude Opus 5.5 High) as stacked PRs from `stevenvitali/claude-beckon-a10-spec`, not by `orchestrate-build`; each ticket keeps its run ledger, BUILD_INDEX row and PR body under `docs/build/`.
 - 2026-12-09 — worker effort for every ticket changed xhigh → **high** by the operator at SETUP ("…should use Claude Opus 5.5 1M high not xhigh effort", LEDGER GATE DECISIONS 2026-12-09T07:58:28Z); sizing unchanged (same window).
 - 2026-12-10 — **inserted T8a** (`08a_T8a__procstart-liveness-fix.md`, Round 1, after T8 and before GATE-G1) by a scoped `decompose-spec mode=extend` (Phase 3 contract + Phase 4 fresh-context review). Why: GATE-G1's live dogfood found false "Exited unexpectedly" banners for a live pre-started background session (LEDGER OPEN FINDINGS 2026-12-10 "product bug"; evidence `docs/build/reports/GATE-G1-live-evidence.md` §9(b)). The operator's pre-authorization (LEDGER GATE DECISIONS 2026-12-10T07:03:35Z) makes GATE-G1's PASS wait on T8a landing CI-green, the reinstall and the re-checks. Size budget 400 changed Go lines; corrective stamps of REQ-AR-13, REQ-A-16, REQ-ST-6 (T4) and REQ-PO-6 (T6), index owners unchanged; branch `stevenvitali/claude-beckon-t8a-procstart`, PR base `main`.
 - 2026-12-10 — **inserted T8b** (`09a_T8b__public-repo-scrub.md`, Round 1, after GATE-G1 and before T9) by a scoped `decompose-spec mode=extend` (Phase 3 contract + Phase 4 fresh-context review, verdict "clean after fixes": 1 blocker, 8 majors, 6 minors, all applied). Why: the repo is public (since 2026-12-09T07:39:44Z) and the operator chose "Forward scrub + guard" (LEDGER GATE DECISIONS 2026-12-10T08:35:54Z): redact the operator's private session titles, other-work prompts and private project names from the current tree, add a guard; no history rewrite, no force-push. Filed as `09a_` (not `08b_`) so lexical order stays chain order behind the already-PASSED GATE-G1; the id T8b is kept. No REQ ids (process insert; ADR-020 to be written by the ticket); index owners unchanged. Size budget 400 changed lines excluding substitutions; branch `stevenvitali/claude-beckon-t8b-scrub`, PR base `main`.
