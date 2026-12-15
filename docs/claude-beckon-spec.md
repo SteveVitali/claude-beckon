@@ -417,8 +417,8 @@ child is silent (Q-12) and unattributed when its driver is detached (REQ-A-27).
 - **REQ-AG-6** *(v1.2: A-10)* A Claude Code hook run whose environment holds `DEVIN_PROJECT_DIR` is Devin running
   Claude Code's hooks (Devin reads `~/.claude/settings.json` by default). Nothing is spooled for it.
 - **REQ-AG-7** *(v1.2: A-10)* `sources.agents` (default `["claude-code", "codex", "devin"]`) names the agents beckon
-  watches. `init`, `uninstall`, `doctor` and the daemon consider only those, and skip an agent whose config dir does
-  not exist. A session of an agent other than Claude Code has its agent id in its title (`[codex] <name>`).
+  watches. `init`, `doctor`, `status` and the daemon consider only those, and skip an agent whose config dir does
+  not exist; `uninstall` removes beckon's handlers from every agent's files, listed or not. A session of an agent other than Claude Code has its agent id in its title (`[codex] <name>`).
 
 ---
 
