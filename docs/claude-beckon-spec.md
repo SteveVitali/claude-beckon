@@ -699,7 +699,7 @@ attach_terminal = "auto"        # auto | iterm2 | terminal | ghostty | wezterm |
 applescript_timeout = "5s"
 
 [sources]
-agents = ["claude-code", "codex", "devin"]   # the agents beckon watches (v1.2: A-10, REQ-AG-7)
+agents = ["claude-code", "codex", "devin"]   # the agents beckon watches
 config_dirs = []                # extra config dirs; ~/.claude and ~/.claude-* are auto-discovered
 registry_poll = "2s"
 agents_poll = "30s"
