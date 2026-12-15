@@ -68,6 +68,13 @@ func (s HookState) Empty() bool {
 	return len(s.Installed) == 0 && len(s.Differs) == 0 && len(s.Extra) == 0
 }
 
+// HookNoter is implemented by an installer whose agent needs a step from the
+// operator before the handlers run (Codex's hook trust, REQ-AG-3); init and
+// doctor print the note under the agent's hook file.
+type HookNoter interface {
+	HookNote() string
+}
+
 // HookInstaller is the install-side half of an adapter, used by init,
 // uninstall and doctor (T3, ADR-008). It is separate from Agent, whose method
 // set is the spec's (REQ-AG-1, ADR-004): the step framework needs the edit

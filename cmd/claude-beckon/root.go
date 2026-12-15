@@ -16,6 +16,7 @@ import (
 
 	"github.com/SteveVitali/claude-beckon/internal/agent"
 	"github.com/SteveVitali/claude-beckon/internal/agent/claudecode"
+	"github.com/SteveVitali/claude-beckon/internal/agent/codex"
 	"github.com/SteveVitali/claude-beckon/internal/daemon"
 	"github.com/SteveVitali/claude-beckon/internal/focus"
 	"github.com/SteveVitali/claude-beckon/internal/notify"
@@ -144,6 +145,9 @@ type agentSpec struct {
 	exe  string
 	// claude are Claude Code's options beyond home and environment.
 	claude []claudecode.Option
+	// seen reports whether an agent's hook events have reached beckon, for
+	// doctor; nil is unknown.
+	seen func(id string) bool
 }
 
 func (s agentSpec) wants(id string) bool { return s.ids == nil || slices.Contains(s.ids, id) }
@@ -154,6 +158,13 @@ func newAgents(spec agentSpec) *agent.Registry {
 	if spec.wants(claudecode.ID) {
 		as = append(as, claudecode.New(append([]claudecode.Option{claudecode.WithHome(spec.home),
 			claudecode.WithEnv(spec.env), claudecode.WithExecutable(spec.exe)}, spec.claude...)...))
+	}
+	if spec.wants(codex.ID) {
+		opts := []codex.Option{codex.WithHome(spec.home), codex.WithEnv(spec.env), codex.WithExecutable(spec.exe)}
+		if spec.seen != nil {
+			opts = append(opts, codex.WithSeen(func() bool { return spec.seen(codex.ID) }))
+		}
+		as = append(as, codex.New(opts...))
 	}
 	r, err := agent.NewRegistry(as...)
 	if err != nil {

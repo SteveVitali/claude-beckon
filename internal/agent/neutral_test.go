@@ -10,16 +10,19 @@ import (
 )
 
 // claudeCodeFields are distinctive field names from Claude Code's hook payloads
-// and session registry. REQ-AG-2: nothing outside the claude-code adapter reads
-// them, so none may appear as a string literal or a struct-tag key in any other
-// package. The trace-capture tool records raw payloads by design and is exempt,
-// as are test fixtures.
+// and session registry; Codex and Devin reuse many of them. REQ-AG-2: nothing
+// outside an agent's adapter package reads them, so none may appear as a
+// string literal or a struct-tag key in any other package. The trace-capture
+// tool records raw payloads by design and is exempt, as are test fixtures.
 var claudeCodeFields = []string{
 	"hook_event_name", "tool_name", "tool_input", "tool_use_id", "tool_response",
 	"background_tasks", "session_crons", "last_assistant_message", "prompt_id",
 	"agent_id", "agent_type", "notification_type", "transcript_path",
 	"stop_hook_active", "statusUpdatedAt", "waitingFor", "procStart",
 }
+
+// adapterPackages are the agent adapters under internal/agent (REQ-AG-1).
+var adapterPackages = []string{"claudecode", "codex", "devin"}
 
 func TestNoClaudeCodeFieldsOutsideAdapter(t *testing.T) {
 	root, err := filepath.Abs(filepath.Join("..", ".."))
@@ -28,9 +31,9 @@ func TestNoClaudeCodeFieldsOutsideAdapter(t *testing.T) {
 	}
 	field := fieldPattern(claudeCodeFields)
 	self, _ := filepath.Abs("neutral_test.go")
-	exempt := []string{
-		filepath.Join(root, "internal", "agent", "claudecode") + string(filepath.Separator),
-		filepath.Join(root, "tools") + string(filepath.Separator),
+	exempt := []string{filepath.Join(root, "tools") + string(filepath.Separator)}
+	for _, a := range adapterPackages {
+		exempt = append(exempt, filepath.Join(root, "internal", "agent", a)+string(filepath.Separator))
 	}
 
 	scanned := 0
@@ -60,7 +63,7 @@ func TestNoClaudeCodeFieldsOutsideAdapter(t *testing.T) {
 		for i, line := range strings.Split(string(b), "\n") {
 			if m := field.FindStringSubmatch(line); m != nil {
 				rel, _ := filepath.Rel(root, p)
-				t.Errorf("%s:%d reads Claude Code field %q outside internal/agent/claudecode (REQ-AG-2)", rel, i+1, m[1])
+				t.Errorf("%s:%d reads agent payload field %q outside an adapter package (REQ-AG-2)", rel, i+1, m[1])
 			}
 		}
 		return nil

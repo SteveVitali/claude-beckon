@@ -3,6 +3,7 @@ package agent
 import (
 	"encoding/json"
 	"errors"
+	"unicode/utf8"
 
 	"github.com/SteveVitali/claude-beckon/internal/paths"
 )
@@ -54,4 +55,58 @@ type ProcessNamer interface {
 // permission request and the end of a turn.
 type CriticalEvents interface {
 	Critical(payload json.RawMessage) bool
+}
+
+// ErrNotObject is the capture error for a payload that is not a JSON object.
+var ErrNotObject = errors.New("hook payload is not a JSON object")
+
+// Trim keeps the keys of a JSON object payload that keep names, and of each
+// object-valued key in nested only the fields listed, cutting every string
+// value longer than maxText bytes at a rune boundary. It is for adapters
+// whose state engine needs a few fields of a large payload: the spool never
+// holds a prompt, a tool's output or a transcript path (REQ-CL-3, REQ-AR-4).
+func Trim(raw []byte, keep []string, nested map[string][]string, maxText int) (json.RawMessage, error) {
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &m); err != nil || m == nil {
+		return nil, ErrNotObject
+	}
+	out := map[string]any{}
+	for _, k := range keep {
+		v, ok := m[k]
+		if !ok {
+			continue
+		}
+		if fields, ok := nested[k]; ok {
+			var sub map[string]json.RawMessage
+			if json.Unmarshal(v, &sub) != nil {
+				continue
+			}
+			o := map[string]any{}
+			for _, f := range fields {
+				if x, ok := sub[f]; ok {
+					o[f] = cut(x, maxText)
+				}
+			}
+			out[k] = o
+			continue
+		}
+		out[k] = cut(v, maxText)
+	}
+	b, err := json.Marshal(out)
+	return b, err
+}
+
+// cut is v with a string longer than max bytes cut at a rune boundary;
+// any other value as it is.
+func cut(v json.RawMessage, max int) json.RawMessage {
+	var s string
+	if json.Unmarshal(v, &s) != nil || len(s) <= max {
+		return v
+	}
+	i := max
+	for i > 0 && !utf8.RuneStart(s[i]) {
+		i--
+	}
+	b, _ := json.Marshal(s[:i])
+	return b
 }

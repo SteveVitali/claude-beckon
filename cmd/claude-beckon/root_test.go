@@ -162,7 +162,7 @@ func TestShippedAgents(t *testing.T) {
 	for _, a := range defaultAgents().All() {
 		ids = append(ids, a.ID())
 	}
-	if !slices.Equal(ids, []string{"claude-code"}) {
+	if !slices.Equal(ids, []string{"claude-code", "codex"}) {
 		t.Errorf("registered agents = %v", ids)
 	}
 }

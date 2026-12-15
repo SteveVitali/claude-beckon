@@ -278,3 +278,35 @@ func TestAgentTag(t *testing.T) {
 		}
 	}
 }
+
+// Codex reports a subagent after the Stop of the turn that spawned it: that
+// turn ended with work in flight, so the provisional done goes background
+// rather than confirming while the subagent runs.
+func TestSubagentReportedAfterTheStop(t *testing.T) {
+	h := newProbeHarness(t)
+	h.startTurn()
+	h.wait(5 * time.Second).ev(agent.Stop)
+	h.want(Done, "")
+	h.wait(200*time.Millisecond).ev(agent.SubagentStart, func(e *agent.Event) { e.Subagent = &agent.Subagent{ID: "x", Type: "default"} })
+	h.want(Background, "")
+	if cs := h.wait(time.Minute).tick(); hasCause(cs, CauseQuiescent) {
+		t.Fatal("confirmed done while the subagent runs")
+	}
+}
+
+// A running subagent's tool events after its parent's turn ended keep the
+// session in background: they do not reopen the turn.
+func TestSubagentToolsDoNotReopenTheTurn(t *testing.T) {
+	h := newProbeHarness(t)
+	h.startTurn()
+	h.ev(agent.SubagentStart, func(e *agent.Event) { e.Subagent = &agent.Subagent{ID: "x", Type: "default"} })
+	h.wait(time.Second).ev(agent.Stop)
+	h.wait(time.Second).ev(agent.PreToolUse, tool("Bash", "t1", "sleep 40"), thread("x"))
+	h.want(Background, "")
+	if s := h.s(); s.Turn != nil || len(s.Subagents) != 1 || s.Subagents[0].Tool == "" {
+		t.Fatalf("turn %+v subagents %+v", s.Turn, s.Subagents)
+	}
+	h.wait(40*time.Second).ev(agent.PostToolUse, tool("Bash", "t1", ""), thread("x"))
+	h.ev(agent.SubagentStop, func(e *agent.Event) { e.Subagent = &agent.Subagent{ID: "x"} })
+	h.want(Done, "")
+}

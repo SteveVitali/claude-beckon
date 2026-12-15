@@ -162,6 +162,9 @@ func (s HooksStep) edit(a agent.HookInstaller, t *target, install bool, o Option
 		act.Details = append(act.Details, fmt.Sprintf("one file for %d config dirs", n))
 	}
 	act.Details = append(act.Details, s.remarks(a, t.file.Real)...)
+	if n, ok := a.(agent.HookNoter); ok && install {
+		act.Details = append(act.Details, "note: "+n.HookNote())
+	}
 	note := ""
 	if !install && exists(t.file.Real+paths.BackupSuffix) {
 		note = fmt.Sprintf("The copy of %s from before beckon first edited it is kept. It is not restored,\n"+

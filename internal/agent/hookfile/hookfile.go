@@ -12,6 +12,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
 	"path/filepath"
 	"reflect"
 	"slices"
@@ -19,6 +20,7 @@ import (
 
 	"github.com/SteveVitali/claude-beckon/internal/agent"
 	"github.com/SteveVitali/claude-beckon/internal/fileedit"
+	"github.com/SteveVitali/claude-beckon/internal/paths"
 )
 
 // Event is one event the adapter registers, with its matcher ("" for none).
@@ -504,4 +506,38 @@ func shellUnquote(q string) (string, bool) {
 		return "", false
 	}
 	return strings.ReplaceAll(s, "\x00", "'"), true
+}
+
+// Apply installs (install) or removes beckon's handlers for exe in file,
+// resolving a symlinked file to its real path and backing the original up
+// once (REQ-A-8). A missing file is created on install and left alone on
+// removal.
+func (s Spec) Apply(file, exe string, install bool) error {
+	t, err := fileedit.Resolve(file)
+	if err != nil {
+		return err
+	}
+	if !t.Exists && !install {
+		return nil
+	}
+	_, err = fileedit.Edit(t, fileedit.Options{BackupSuffix: paths.BackupSuffix},
+		func(src []byte, _ bool) ([]byte, bool, error) {
+			e, err := s.Edit(src, exe, install, false)
+			return e.Out, e.Changed(), err
+		})
+	return err
+}
+
+// Present reports whether every beckon handler for exe is in place in file.
+func (s Spec) Present(file, exe string) (bool, error) {
+	t, err := fileedit.Resolve(file)
+	if err != nil || !t.Exists {
+		return false, err
+	}
+	src, err := os.ReadFile(t.Real)
+	if err != nil {
+		return false, err
+	}
+	st, err := s.Inspect(src, exe)
+	return err == nil && st.Complete(), err
 }
