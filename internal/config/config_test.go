@@ -178,6 +178,8 @@ func TestInvalidValueKeepsLowerLayer(t *testing.T) {
 		{"[focus]\napplescript_timeout = \"0s\"", "focus.applescript_timeout"},
 		{"[sources]\nregistry_poll = \"\"", "sources.registry_poll"},
 		{"[sources]\nagents_poll = \"-30s\"", "sources.agents_poll"},
+		{"[sources]\nagents = [\"claude-code\", \"aider\"]", "sources.agents"},
+		{"[sources]\nagents = [\"codex\", \"codex\"]", "sources.agents"},
 	}
 	for _, c := range cases {
 		got, rep := load(t, c.body+"\n[status]\nline_when_idle = \"ok\"\n", nil, nil)
@@ -246,5 +248,21 @@ func TestFormatDuration(t *testing.T) {
 		if got := formatDuration(d); got != want {
 			t.Errorf("formatDuration(%v) = %q, want %q", d, got, want)
 		}
+	}
+}
+
+// REQ-AG-7: sources.agents names a subset of the shipped agents, in the
+// file's order; the default is every agent; an empty list names none.
+func TestSourcesAgents(t *testing.T) {
+	if d := Defaults().Sources.Agents; !reflect.DeepEqual(d, []string{"claude-code", "codex", "devin"}) {
+		t.Errorf("default %v", d)
+	}
+	got, rep := load(t, "[sources]\nagents = [\"devin\", \"claude-code\"]\n", nil, nil)
+	if len(rep.Problems) != 0 || !reflect.DeepEqual(got.Sources.Agents, []string{"devin", "claude-code"}) {
+		t.Errorf("subset %v %v", got.Sources.Agents, rep.Problems)
+	}
+	got, rep = load(t, "[sources]\nagents = []\n", nil, nil)
+	if len(rep.Problems) != 0 || len(got.Sources.Agents) != 0 {
+		t.Errorf("empty %v %v", got.Sources.Agents, rep.Problems)
 	}
 }

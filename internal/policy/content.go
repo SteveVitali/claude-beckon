@@ -55,7 +55,7 @@ func (p *Policy) title(s state.Session) string {
 	if s.Profile != "" && s.Profile != "default" {
 		t = "[" + s.Profile + "] " + t
 	}
-	return truncate(clean(t), titleChars)
+	return truncate(clean(s.AgentTag()+t), titleChars)
 }
 
 // body is, for a block, the command or question it waits on; otherwise the

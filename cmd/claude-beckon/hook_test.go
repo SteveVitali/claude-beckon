@@ -249,7 +249,9 @@ func TestHookNeverFails(t *testing.T) {
 func TestHookPayloadLimit(t *testing.T) {
 	for _, extra := range []int{0, 1} {
 		payload := []byte(`{"prompt":"` + strings.Repeat("p", hook.MaxPayload-13+extra) + `"}`)
-		in := hookGlobals(t, nil).hookInput(bytes.NewReader(payload))
+		g := hookGlobals(t, nil)
+		a, _ := g.hookCapturer(claudecode.ID)
+		in := g.hookInput(bytes.NewReader(payload), a)
 		r := hook.Capture(in)
 		if extra == 0 && (r.Error != "" || len(r.Payload) > 2*claudecode.MaxText) {
 			t.Errorf("4 MiB payload: error %q, %d payload bytes", r.Error, len(r.Payload))
@@ -298,3 +300,19 @@ func TestHookBinaryIsSilent(t *testing.T) {
 // package at a time without the race detector. Anywhere else (-race, a loaded
 // laptop, every package at once) the bounds are loose and only a hang fails.
 func strictTiming() bool { return os.Getenv("BECKON_HOOK_GATE") == "1" && !raceEnabled }
+
+// `--agent` picks the adapter; no argument is Claude Code; an unknown id is
+// refused, and the hook then spools nothing and still exits 0 (REQ-AG-3,
+// REQ-AG-4, ADR-002).
+func TestHookAgentArgument(t *testing.T) {
+	for args, want := range map[string]string{"": claudecode.ID, "--agent claude-code": claudecode.ID,
+		"--agent=nobody": "nobody", "--agent": claudecode.ID} {
+		if got := hookAgentID(strings.Fields(args)); got != want {
+			t.Errorf("%q → %q, want %q", args, got, want)
+		}
+	}
+	g := hookGlobals(t, nil)
+	if _, ok := g.hookCapturer("nobody"); ok {
+		t.Error("an unknown agent has a capturer")
+	}
+}

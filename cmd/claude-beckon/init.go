@@ -68,10 +68,16 @@ func newInitCmds(g *globals) []*cobra.Command {
 }
 
 // installSteps are init's steps in order (REQ-CL-7); uninstall runs them in
-// reverse. Each later ticket appends its own (ADR-008).
-func (g *globals) installSteps(cfg config.Config, exe string) []doctor.Step {
+// reverse. Each later ticket appends its own (ADR-008). Install and doctor
+// consider the agents sources.agents names; uninstall every agent, so that
+// one dropped from the list keeps no handler (REQ-AG-7).
+func (g *globals) installSteps(cfg config.Config, exe string, uninstall bool) []doctor.Step {
+	spec := g.agentSpec(cfg, exe)
+	if uninstall {
+		spec.ids = nil
+	}
 	var hooks []agent.HookInstaller
-	for _, a := range newAgents(g.agentOptions(cfg, exe)...).All() {
+	for _, a := range newAgents(spec).All() {
 		if h, ok := a.(agent.HookInstaller); ok {
 			hooks = append(hooks, h)
 		}
@@ -85,10 +91,10 @@ func (g *globals) installSteps(cfg config.Config, exe string) []doctor.Step {
 	return []doctor.Step{hs, g.service(exe), g.bootstrapStep(cfg, exe), g.menubarStep(exe)}
 }
 
-func (g *globals) agentOptions(cfg config.Config, exe string) []claudecode.Option {
-	return []claudecode.Option{claudecode.WithHome(g.home), claudecode.WithEnv(g.env),
-		claudecode.WithConfigDirs(cfg.Sources.ConfigDirs), claudecode.WithExecutable(exe),
-		claudecode.WithManagedSettings(g.managed)}
+// agentSpec is the adapters as cfg configures them, running exe.
+func (g *globals) agentSpec(cfg config.Config, exe string) agentSpec {
+	return agentSpec{ids: cfg.Sources.Agents, home: g.home, env: g.env, exe: exe,
+		claude: []claudecode.Option{claudecode.WithConfigDirs(cfg.Sources.ConfigDirs), claudecode.WithManagedSettings(g.managed)}}
 }
 
 func (g *globals) runInit(out io.Writer, o doctor.Options, uninstall bool) error {
@@ -104,7 +110,7 @@ func (g *globals) runInit(out io.Writer, o doctor.Options, uninstall bool) error
 	if uninstall {
 		mode = doctor.Uninstall
 	}
-	rep := doctor.Run(g.installSteps(cfg, exe), mode, o)
+	rep := doctor.Run(g.installSteps(cfg, exe, uninstall), mode, o)
 	rep.Write(out)
 	fmt.Fprintln(out)
 	g.writeTrailer(out, rep, uninstall)

@@ -171,11 +171,11 @@ const (
 func title(s state.Session) string {
 	switch {
 	case s.Name != "":
-		return s.Name
+		return s.AgentTag() + s.Name
 	case s.Cwd != "":
-		return filepath.Base(s.Cwd)
+		return s.AgentTag() + filepath.Base(s.Cwd)
 	case s.SessionID != "":
-		return short(s.SessionID, 8)
+		return s.AgentTag() + short(s.SessionID, 8)
 	}
 	return s.Banner
 }

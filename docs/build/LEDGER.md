@@ -16,8 +16,8 @@
 
 ```
 projectStatus:   IN_PROGRESS   # NOT_STARTED | IN_PROGRESS | BLOCKED | PAUSED | DONE
-nextTicket:      AG.1
-lastCompleted:   DOC
+nextTicket:      AG.2
+lastCompleted:   AG.1
 blockedOn:       (nothing)
 pauseRequested:  false
 returnPass:      (none)             # comma-separated ticket ids only
@@ -28,13 +28,13 @@ dispatchTarget:  subagent · worker=claude-code/claude-opus-5-5[1m]/high · wind
 buildWorktree:   /Users/stevenvitali/claude-beckon-build
 buildBranchBase: stevenvitali/claude-beckon
 pinnedBaseSha:   d6c4fed9045ee281d5e7567c479b91ef1f73368d
-chainTip:        stevenvitali/claude-beckon-a10-spec
+chainTip:        stevenvitali/claude-beckon-ag1
 benchmarkSet:    N/A
 autonomy:        checkpoint
 mergePolicy:     AUTO-BOTTOM-UP           # NONE | OPERATOR | AUTO-BOTTOM-UP
 round:           1
 harness:         devin-cli/claude-opus-5-5/high   # optional: <harness>/<model-id>/<tier>
-updatedAt:       2026-12-15T19:08:03Z
+updatedAt:       2026-12-15T19:24:20Z
 ```
 
 ## OPEN FINDINGS
@@ -159,3 +159,4 @@ updatedAt:       2026-12-15T19:08:03Z
 - 2026-12-11 — v1.0.1 release — published (recorded 2026-12-11T21:52:34Z): PR #22 merged a462c04 → 790bd54 by the orchestrator on the operator's release decision (ci: pass #22@a462c04, 9 checks; main 48879349218 green); tag v1.0.1 19b5221 → 790bd54; GoReleaser from a clean checkout of the tag with the gh keyring credential in a subshell (provided: yes; never written); release published 2026-12-11T21:48:46Z (4 archives + checksums.txt, shasum -c OK, notes = CHANGELOG [1.0.1], privacy-checked); tap 8051811 changes only Formula/claude-beckon.rb (version 1.0.1); install.sh --version v1.0.1 into a temp prefix → `claude-beckon 1.0.1 (790bd54)`; post-release smoke 48883042227 green on macOS arm64/amd64 and Linux (brew services, init first) (run 48882980577 cancelled: started with `v1.0.1`, the input takes `1.0.1`). Not run: the owed live checks D-V101-1…15 (trigger before the v1.1.0 tag); golden traces not re-recorded for Claude Code 2.1.345 (recorded 2.1.341), the operator's dogfood daemon tracks 24 live sessions with no errors in its log. layer: public · harness: claude-code/claude-opus-5-5[1m]/subagent (orchestrator)
 - 2026-12-14 — v1.0.2 release — published (recorded 2026-12-14T19:28:35Z): the operator asked for a patch release of PR #24 (the cross-Space banner-click fix: after the AppleScript selects the pane, iTerm2/Terminal.app/Ghostty focus also activates the app with `open -b`), merged c9d17c2 by the operator (ci: 9 checks green). Before tagging: scripts/release-check.sh passed on c9d17c2 (1.0.2-snapshot); golden traces not re-recorded for Claude Code 2.1.345/2.1.346 (recorded 2.1.340/2.1.341) by the operator's decision (the release changes focus only; the dogfood daemon tracks 2.1.346 sessions in every state); the GNOME check not run (D-V101-14 stays due before v1.1.0). PR #25 (CHANGELOG [1.0.2], CAPABILITIES rows + dated note) c2434fd → 7591525 merged by Devin on the operator's release instruction (ci: pass #25, 9 checks; main 49371491245 green); tag v1.0.2 b5fc564 → 7591525; GoReleaser from a clean checkout of the tag with the gh keyring credential in a subshell (provided: yes; never written); release published 2026-12-14T19:24:42Z (4 archives + checksums.txt, shasum -c OK); its body came out footer-only (see OPEN FINDINGS 2026-12-14) and was set to CHANGELOG [1.0.2] + footer, privacy-checked; tap 558c462 changes only Formula/claude-beckon.rb; install.sh --version v1.0.2 into a temp prefix → `claude-beckon 1.0.2 (7591525)`; post-release smoke 49372395605 green on macOS arm64/amd64 and Linux (brew services, init first). Operator's Mac: `brew upgrade` 1.0.1 → 1.0.2, init's service com.claude-beckon.daemon restarted (`daemon stop`, `daemon start`), doctor 18 ok / 2 warn / 0 FAIL; a live banner click at 2026-12-14T19:26:23Z ran the new path (pane, iterm2, 633 ms: selected session; activated com.googlecode.iterm2). Not run: the owed live checks D-V101-1…15 (trigger before the v1.1.0 tag). layer: public · harness: devin-cli/claude-opus-5-5/high
 - 2026-12-15 — A-10 opened (recorded 2026-12-15T19:07:40Z): the operator asked for Codex and Devin support; research (sandboxed Codex 0.171 / Devin 3000.12 traces) in ADR-034; spec v1.2 amended (REQ-AG-3…REQ-AG-7); Round 2 tickets AG.1–AG.3 added to the manifest; built in-session as stacked PRs from `stevenvitali/claude-beckon-a10-spec`. harness: devin-cli/claude-opus-5-5/high
+- 2026-12-15 — AG.1 done — stevenvitali/claude-beckon-ag1 · PR #29 · base stevenvitali/claude-beckon-a10-spec (PR #28) · agent-neutral plumbing: shared hookfile editor, hook --agent + named-ancestor pid + ErrForeign (Devin guard), engine process-table work + confirm-after-poll + inferred subagents + valve + Interrupt, daemon process poll, sources.agents, agent title tags; race/vet/gofmt/hook gate green. harness: devin-cli/claude-opus-5-5/high

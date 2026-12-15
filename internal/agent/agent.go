@@ -16,7 +16,12 @@ import (
 // ErrNotImplemented is returned by adapter methods a later build fills in.
 var ErrNotImplemented = errors.New("not implemented in this build")
 
-// Agent is one coding agent claude-beckon watches. v1 ships Claude Code only.
+// ClaudeCode is the id of the agent beckon was built for: its sessions'
+// titles carry no agent tag (REQ-AG-7).
+const ClaudeCode = "claude-code"
+
+// Agent is one coding agent claude-beckon watches: Claude Code, Codex and
+// Devin (REQ-AG-1).
 type Agent interface {
 	// ID is the stable adapter id, e.g. "claude-code".
 	ID() string

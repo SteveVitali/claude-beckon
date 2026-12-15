@@ -82,8 +82,8 @@ func (c *cliBox) stateDir() string {
 // holdLock runs a daemon (opened, not looping) on the box's state dir.
 func (c *cliBox) holdLock(pid int, service string) *daemon.Daemon {
 	c.t.Helper()
-	agents := newAgents(claudecode.WithHome(c.home), claudecode.WithEnv(func(string) (string, bool) { return "", false }),
-		claudecode.WithClaude("/nonexistent/claude"))
+	agents := newAgents(agentSpec{home: c.home, env: func(string) (string, bool) { return "", false },
+		claude: []claudecode.Option{claudecode.WithClaude("/nonexistent/claude")}})
 	d, err := daemon.Open(daemon.Options{StateDir: c.stateDir(), PID: pid, Service: service, Agents: agents,
 		LoadConfig: func() (config.Config, config.Report) { return config.Defaults(), config.Report{} }})
 	if err != nil {

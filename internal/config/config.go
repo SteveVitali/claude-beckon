@@ -59,6 +59,8 @@ type Focus struct {
 }
 
 type Sources struct {
+	// Agents are the agents beckon watches (REQ-AG-7).
+	Agents []string
 	// ConfigDirs are extra agent config dirs; the defaults are discovered.
 	ConfigDirs   []string
 	RegistryPoll time.Duration
@@ -75,6 +77,8 @@ var (
 	MacOSNotifiers      = []string{"terminal-notifier", "osascript"}
 	LinuxNotifiers      = []string{"dbus", "notify-send"}
 	AttachTerminals     = []string{"auto", "iterm2", "terminal", "ghostty", "wezterm", "kitty"}
+	// AgentIDs are the agents a build ships (REQ-AG-7), in registry order.
+	AgentIDs = []string{"claude-code", "codex", "devin"}
 )
 
 // MaxSnippetChars bounds notify.snippet_chars: state.json keeps at most 1 KB
@@ -104,7 +108,7 @@ func Defaults() Config {
 		},
 		Notifier: Notifier{MacOS: "terminal-notifier", Linux: "dbus"},
 		Focus:    Focus{AttachTerminal: "auto", AppleScriptTimeout: 5 * time.Second},
-		Sources:  Sources{RegistryPoll: 2 * time.Second, AgentsPoll: 30 * time.Second},
+		Sources:  Sources{Agents: slices.Clone(AgentIDs), RegistryPoll: 2 * time.Second, AgentsPoll: 30 * time.Second},
 	}
 }
 
@@ -112,5 +116,6 @@ func Defaults() Config {
 func (c Config) clone() Config {
 	c.Notify.Escalate = slices.Clone(c.Notify.Escalate)
 	c.Sources.ConfigDirs = slices.Clone(c.Sources.ConfigDirs)
+	c.Sources.Agents = slices.Clone(c.Sources.Agents)
 	return c
 }

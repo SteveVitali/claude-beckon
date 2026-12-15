@@ -18,6 +18,16 @@ const (
 	DetailChars = 140
 	// confirmSlack is REQ-ST-10's "Stop time − 1 s" and "registry_poll + 1 s".
 	confirmSlack = time.Second
+	// DefaultInferredQuiet is REQ-AG-5's valve: inferred subagents that are
+	// all the work left are dropped after this long without a hook event.
+	DefaultInferredQuiet = 10 * time.Minute
+	// stopMargin is REQ-AG-5's 300 ms: a process that started this close to
+	// the Stop, or after it, is not the turn's background work (it is likely
+	// another program's hook for the same Stop).
+	stopMargin = 300 * time.Millisecond
+	// probeWait is how many registry polls a provisional done of a probed
+	// session waits for a process poll before it confirms anyway (REQ-AG-5).
+	probeWait = 3
 )
 
 // Options configure an Engine.
@@ -30,6 +40,11 @@ type Options struct {
 	// Alive reports whether pid is still the process that started at start
 	// (REQ-AR-13; proc.Alive). nil treats every process as alive.
 	Alive func(pid int, start time.Time) bool
+	// Probed reports an agent whose background work the process poll reads
+	// (REQ-AG-5; agent.WorkReporter). nil probes none.
+	Probed func(agentID string) bool
+	// InferredQuiet is the inferred-subagent valve (DefaultInferredQuiet).
+	InferredQuiet time.Duration
 }
 
 // Engine is the state engine. It is not safe for concurrent use: the daemon
@@ -54,6 +69,9 @@ func New(opt Options) *Engine {
 	}
 	if opt.ExitedTTL <= 0 {
 		opt.ExitedTTL = DefaultExitedTTL
+	}
+	if opt.InferredQuiet <= 0 {
+		opt.InferredQuiet = DefaultInferredQuiet
 	}
 	return &Engine{opt: opt, sessions: map[string]*Session{}, parked: map[string]map[string]bool{}, mismatched: map[string]bool{}}
 }
@@ -97,9 +115,11 @@ func (e *Engine) Due() (due time.Time, ok bool) {
 	for _, s := range e.sessions {
 		switch {
 		case s.State == Done && s.Provisional && s.StopAt != nil && !s.BusyAfterStop:
-			note(s.StopAt.Add(e.opt.RegistryPoll + confirmSlack))
+			note(e.confirmAt(s))
 		case s.State == Exited:
 			note(s.Since.Add(e.opt.ExitedTTL))
+		case s.inferredOnly() && s.LastEvent != nil:
+			note(s.LastEvent.Add(e.opt.InferredQuiet))
 		}
 	}
 	return due, ok
@@ -191,7 +211,8 @@ func (e *Engine) lookup(dir string, pid int, start time.Time) *Session {
 
 func (e *Engine) create(agentID, dir string, pid int, start time.Time, kind agent.SessionKind, at time.Time) *Session {
 	k := Key(dir, pid, start)
-	s := &Session{Key: k, Banner: BannerKey(k), Agent: agentID, ConfigDir: dir, PID: pid, Kind: kind, State: Idle, Since: at, Seen: true}
+	s := &Session{Key: k, Banner: BannerKey(k), Agent: agentID, ConfigDir: dir, PID: pid, Kind: kind, State: Idle, Since: at, Seen: true,
+		Probe: e.opt.Probed != nil && e.opt.Probed(agentID)}
 	if s.Kind == "" {
 		s.Kind = agent.Interactive
 	}
@@ -317,7 +338,7 @@ func (e *Engine) Apply(ev agent.Event, term *Terminal) []Change {
 		}
 	case agent.SubagentStart:
 		if ev.Subagent != nil && ev.Subagent.Type != "" && !slices.ContainsFunc(s.Subagents, func(a Subagent) bool { return a.ID == ev.Subagent.ID }) {
-			s.Subagents = append(s.Subagents, Subagent{ID: ev.Subagent.ID, Type: ev.Subagent.Type, Since: at})
+			s.Subagents = append(s.Subagents, Subagent{ID: ev.Subagent.ID, Type: ev.Subagent.Type, Since: at, Inferred: ev.Subagent.Inferred})
 		}
 	case agent.SubagentStop:
 		if ev.Subagent != nil {
@@ -333,9 +354,19 @@ func (e *Engine) Apply(ev agent.Event, term *Terminal) []Change {
 		if ev.LastMessage != "" {
 			s.LastMessage = ev.LastMessage
 		}
+		// a turn no prompt opened: an inferred subagent's completion woke the
+		// agent (REQ-AG-5)
+		continuation := s.Turn == nil || s.Turn.Origin == ""
 		s.closeTurn()
 		s.Tasks, s.Scheduled = ev.Tasks, ev.Scheduled
+		if continuation {
+			s.retireInferred()
+		}
 		e.stopped(s, at, &c)
+	case agent.Interrupt:
+		e.reset(s)
+		s.Seen = true // the operator interrupted it: they are there
+		c.emit(s, Idle, at, CauseNoStop, true)
 	case agent.StopFailure:
 		e.reset(s)
 		s.Error, s.Seen = ev.Error, false
@@ -477,6 +508,67 @@ func (e *Engine) stopped(s *Session, at time.Time, c *changes) {
 	t := at
 	s.Provisional, s.StopAt, s.BusyAfterStop, s.Seen = true, &t, false, false
 	c.emit(s, Done, at, CauseStop, true)
+}
+
+// retireInferred removes the oldest inferred subagent (REQ-AG-5).
+func (s *Session) retireInferred() {
+	if i := slices.IndexFunc(s.Subagents, func(a Subagent) bool { return a.Inferred }); i >= 0 {
+		s.Subagents = slices.Delete(s.Subagents, i, i+1)
+	}
+}
+
+// inferredOnly reports a background session whose only work left is inferred
+// subagents (REQ-AG-5's valve).
+func (s *Session) inferredOnly() bool {
+	if s.State != Background || len(s.Tasks) > 0 || len(s.Subagents) == 0 {
+		return false
+	}
+	return !slices.ContainsFunc(s.Subagents, func(a Subagent) bool { return !a.Inferred })
+}
+
+// confirmAt is when a provisional done may be confirmed: registry_poll + 1 s
+// after its Stop (REQ-ST-10), and for a probed session not before a process
+// poll after the Stop, or probeWait polls when none comes (REQ-AG-5).
+func (e *Engine) confirmAt(s *Session) time.Time {
+	at := s.StopAt.Add(e.opt.RegistryPoll + confirmSlack)
+	if s.Probe && (s.WorkAt == nil || !s.WorkAt.After(*s.StopAt)) {
+		at = s.StopAt.Add(probeWait*e.opt.RegistryPoll + confirmSlack)
+	}
+	return at
+}
+
+// ObserveWork folds one process poll of a probed session (REQ-AG-5): the
+// background work running under its process. A provisional done with work
+// that started before its Stop goes background; a background session with no
+// work, subagent or turn left is done.
+func (e *Engine) ObserveWork(key string, tasks []agent.Task, at time.Time) []Change {
+	s := e.sessions[key]
+	if s == nil || s.Ended != nil || !s.Probe {
+		return nil
+	}
+	var c changes
+	t := at
+	s.WorkAt = &t
+	switch {
+	case s.State == Done && s.Provisional && s.StopAt != nil:
+		cut := s.StopAt.Add(-stopMargin)
+		var kept []agent.Task
+		for _, k := range tasks {
+			if !k.Since.IsZero() && k.Since.Before(cut) {
+				kept = append(kept, k)
+			}
+		}
+		if len(kept) > 0 {
+			s.Tasks = kept
+			e.stopped(s, *s.StopAt, &c)
+		}
+	case s.State == Background:
+		s.Tasks = tasks
+		if len(tasks) == 0 && len(s.Subagents) == 0 && s.Turn == nil {
+			e.stopped(s, at, &c)
+		}
+	}
+	return c
 }
 
 // confirm makes a provisional done quiescent: the finished trigger.
@@ -843,9 +935,11 @@ func (e *Engine) Tick(now time.Time) []Change {
 	var c changes
 	for _, s := range e.sorted() {
 		switch {
-		case s.State == Done && s.Provisional && s.StopAt != nil && !s.BusyAfterStop &&
-			!now.Before(s.StopAt.Add(e.opt.RegistryPoll+confirmSlack)):
+		case s.State == Done && s.Provisional && s.StopAt != nil && !s.BusyAfterStop && !now.Before(e.confirmAt(s)):
 			e.confirm(s, now, &c)
+		case s.inferredOnly() && s.LastEvent != nil && !now.Before(s.LastEvent.Add(e.opt.InferredQuiet)):
+			s.Subagents = nil // REQ-AG-5's valve: a miscount delays the banner, never loses it
+			e.stopped(s, now, &c)
 		case s.State == Exited && !now.Before(s.Since.Add(e.opt.ExitedTTL)):
 			delete(e.sessions, s.Key)
 			c = append(c, Change{Key: s.Key, At: now, From: Exited, Cause: CauseDrop})

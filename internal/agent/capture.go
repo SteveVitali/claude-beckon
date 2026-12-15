@@ -2,6 +2,7 @@ package agent
 
 import (
 	"encoding/json"
+	"errors"
 
 	"github.com/SteveVitali/claude-beckon/internal/paths"
 )
@@ -34,6 +35,18 @@ type HookCapturer interface {
 	// malformed payload it returns the identity fields with a nil Payload and
 	// an error saying why.
 	CaptureHook(raw []byte, env paths.Env) (Capture, error)
+}
+
+// ErrForeign is CaptureHook's answer for a run that belongs to another agent
+// (REQ-AG-6: Devin running Claude Code's hooks): the hook spools nothing.
+var ErrForeign = errors.New("hook run belongs to another agent")
+
+// ProcessNamer is implemented by a HookCapturer whose agent runs hooks through
+// a shell and does not name its own process to them (Codex, Devin): the hook
+// takes its nearest ancestor with this name as the session process (REQ-AG-3,
+// REQ-AG-4).
+type ProcessNamer interface {
+	ProcessName() string
 }
 
 // CriticalEvents is implemented by a HookCapturer whose agent has events

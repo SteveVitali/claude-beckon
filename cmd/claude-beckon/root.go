@@ -8,6 +8,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"syscall"
 	"time"
 
@@ -129,13 +130,32 @@ func osGlobals() *globals {
 	}
 }
 
-// defaultAgents is the agent registry this build ships: Claude Code only
+// defaultAgents is the agent registry this build ships: every adapter
 // (REQ-AG-1).
-func defaultAgents() *agent.Registry { return newAgents() }
+func defaultAgents() *agent.Registry { return newAgents(agentSpec{}) }
 
-// newAgents is the shipped registry with the adapters configured by opts.
-func newAgents(opts ...claudecode.Option) *agent.Registry {
-	r, err := agent.NewRegistry(claudecode.New(opts...))
+// agentSpec is what the shipped adapters are built from.
+type agentSpec struct {
+	// ids are the agents to build (sources.agents, REQ-AG-7); nil builds
+	// every one, an empty list none.
+	ids  []string
+	home string
+	env  paths.Env
+	exe  string
+	// claude are Claude Code's options beyond home and environment.
+	claude []claudecode.Option
+}
+
+func (s agentSpec) wants(id string) bool { return s.ids == nil || slices.Contains(s.ids, id) }
+
+// newAgents is the registry of the agents spec names, in the build's order.
+func newAgents(spec agentSpec) *agent.Registry {
+	var as []agent.Agent
+	if spec.wants(claudecode.ID) {
+		as = append(as, claudecode.New(append([]claudecode.Option{claudecode.WithHome(spec.home),
+			claudecode.WithEnv(spec.env), claudecode.WithExecutable(spec.exe)}, spec.claude...)...))
+	}
+	r, err := agent.NewRegistry(as...)
 	if err != nil {
 		panic(err)
 	}

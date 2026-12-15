@@ -4,6 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"path/filepath"
+	"strconv"
+	"strings"
 	"time"
 )
 
@@ -24,6 +27,9 @@ const (
 	Stop               EventKind = "Stop"
 	StopFailure        EventKind = "StopFailure"
 	SessionEnd         EventKind = "SessionEnd"
+	// Interrupt: the user interrupted the turn (Codex); it closes with no
+	// banner (REQ-AG-3).
+	Interrupt EventKind = "Interrupt"
 )
 
 // SessionKind is the class of a live session, fixed at its first event
@@ -105,6 +111,10 @@ type ToolUse struct {
 type Subagent struct {
 	ID   string `json:"id"`
 	Type string `json:"type,omitempty"`
+	// Inferred marks a subagent the agent reports starting but not ending
+	// (Devin's background subagents): a continuation Stop retires it
+	// (REQ-AG-5).
+	Inferred bool `json:"inferred,omitempty"`
 }
 
 // Task is one unit of work still in flight when a turn ends (a shell, a
@@ -113,6 +123,8 @@ type Task struct {
 	ID     string `json:"id,omitempty"`
 	Type   string `json:"type,omitempty"`
 	Detail string `json:"detail,omitempty"`
+	// Since is when a task read from the process table started (REQ-AG-5).
+	Since time.Time `json:"since,omitempty"`
 }
 
 // Event is one normalized hook event, in the state engine's vocabulary.
@@ -236,4 +248,47 @@ func (e *PollError) Unwrap() error { return e.Err }
 // (REQ-ST-5); those observations have PID 0.
 type SessionLister interface {
 	ListSessions(ctx context.Context, dir string) ([]Observation, error)
+}
+
+// Proc is one process as the daemon's process poll lists it (REQ-AG-5).
+type Proc struct {
+	PID, PPID int
+	// Args is the command line, its words joined by spaces.
+	Args string
+	// Start is when the process started; zero when it could not be read.
+	Start time.Time
+}
+
+// WorkReporter is implemented by an adapter whose Stop does not report the
+// work still running (Codex, Devin): the daemon lists the session process's
+// children and the adapter says which of them are background work
+// (REQ-AG-5, ADR-034).
+type WorkReporter interface {
+	Work(children []Proc) []Task
+}
+
+// ShellTasks is the work of a session process whose background commands run
+// as `<shell> -c <command>` children: those children, except any whose
+// command line mentions exclude (beckon's own hook). The task's ID is the
+// pid, its Detail the command.
+func ShellTasks(children []Proc, exclude string) []Task {
+	var out []Task
+	for _, p := range children {
+		f := strings.Fields(p.Args)
+		if len(f) < 3 || !shells[filepath.Base(f[0])] || !shellC(f[1]) || exclude != "" && strings.Contains(p.Args, exclude) {
+			continue
+		}
+		cmd := strings.TrimSpace(p.Args[strings.Index(p.Args, f[1])+len(f[1]):])
+		out = append(out, Task{ID: strconv.Itoa(p.PID), Type: "shell", Detail: cmd, Since: p.Start})
+	}
+	return out
+}
+
+var shells = map[string]bool{"sh": true, "bash": true, "zsh": true, "dash": true, "fish": true, "ksh": true,
+	"-sh": true, "-bash": true, "-zsh": true}
+
+// shellC reports a shell option word that runs a command string: -c, -lc,
+// -ic, -ec and the like.
+func shellC(w string) bool {
+	return len(w) >= 2 && w[0] == '-' && w[len(w)-1] == 'c' && strings.Trim(w[1:], "lice") == ""
 }
