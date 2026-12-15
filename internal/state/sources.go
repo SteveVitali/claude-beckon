@@ -22,13 +22,69 @@ type Dir struct {
 type Sources struct {
 	Engine *Engine
 	Dirs   []Dir
-	next   int
+	// Procs lists every process (pid, parent, command line) for the process
+	// poll (REQ-AG-5); nil polls none. Start reads one process's start time;
+	// nil leaves it zero.
+	Procs func() ([]agent.Proc, error)
+	Start func(pid int) time.Time
+	next  int
 }
 
-// PollRegistry reads every dir's registry and checks liveness. A dir whose
-// registry cannot be read degrades to hooks only, and is counted.
+// PollRegistry reads every dir's registry, checks liveness, then polls the
+// processes of the probed sessions that need it. A dir whose registry cannot
+// be read degrades to hooks only, and is counted.
 func (s *Sources) PollRegistry(now time.Time) []Change {
-	return append(s.observeRegistries(now), s.Engine.CheckLiveness(now)...)
+	out := append(s.observeRegistries(now), s.Engine.CheckLiveness(now)...)
+	return append(out, s.probeWork(now)...)
+}
+
+// probeWork reads, for every probed session between its Stop and its
+// confirmation or in background, the work running under its process
+// (REQ-AG-5). It lists the processes once, and only when such a session
+// exists.
+func (s *Sources) probeWork(now time.Time) []Change {
+	var due []Session
+	for _, x := range s.Engine.Sessions() {
+		if x.Probe && x.Ended == nil && x.PID > 0 && (x.State == Background || x.State == Done && x.Provisional) {
+			due = append(due, x)
+		}
+	}
+	if len(due) == 0 || s.Procs == nil {
+		return nil
+	}
+	procs, err := s.Procs()
+	if err != nil {
+		s.Engine.Health.WorkFailed++
+		return nil
+	}
+	var out []Change
+	for _, x := range due {
+		w, ok := s.reporter(x.Agent)
+		if !ok {
+			continue
+		}
+		var kids []agent.Proc
+		for _, p := range procs {
+			if p.PPID == x.PID {
+				if s.Start != nil {
+					p.Start = s.Start(p.PID)
+				}
+				kids = append(kids, p)
+			}
+		}
+		out = append(out, s.Engine.ObserveWork(x.Key, w.Work(kids), now)...)
+	}
+	return out
+}
+
+func (s *Sources) reporter(id string) (agent.WorkReporter, bool) {
+	for _, d := range s.Dirs {
+		if d.Agent.ID() == id {
+			w, ok := d.Agent.(agent.WorkReporter)
+			return w, ok
+		}
+	}
+	return nil, false
 }
 
 func (s *Sources) observeRegistries(now time.Time) []Change {

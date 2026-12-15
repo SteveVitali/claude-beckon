@@ -3,8 +3,12 @@ package main
 import (
 	"bytes"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
+
+	"github.com/SteveVitali/claude-beckon/internal/config"
+	"github.com/SteveVitali/claude-beckon/internal/doctor"
 )
 
 type result struct {
@@ -151,9 +155,45 @@ func TestExitCode(t *testing.T) {
 	}
 }
 
-func TestOnlyAgentIsClaudeCode(t *testing.T) {
-	all := defaultAgents().All()
-	if len(all) != 1 || all[0].ID() != "claude-code" {
-		t.Errorf("registered agents = %v, want exactly claude-code (REQ-AG-1)", all)
+// REQ-AG-1: the build registers every shipped agent, in config.AgentIDs
+// order, each id once.
+func TestShippedAgents(t *testing.T) {
+	var ids []string
+	for _, a := range defaultAgents().All() {
+		ids = append(ids, a.ID())
+	}
+	if !slices.Equal(ids, []string{"claude-code"}) {
+		t.Errorf("registered agents = %v", ids)
+	}
+}
+
+// REQ-AG-7: sources.agents limits the registry (nil is every agent, an empty
+// list none), and install considers only the listed agents while uninstall
+// considers every one.
+func TestSourcesAgentsLimitTheRegistry(t *testing.T) {
+	for _, c := range []struct {
+		ids  []string
+		want int
+	}{{nil, len(defaultAgents().All())}, {[]string{}, 0}, {[]string{"claude-code"}, 1}, {[]string{"devin"}, 0}} {
+		if got := len(newAgents(agentSpec{ids: c.ids}).All()); got != c.want {
+			t.Errorf("%v: %d agents, want %d", c.ids, got, c.want)
+		}
+	}
+	g := hookGlobals(t, nil)
+	cfg := config.Defaults()
+	cfg.Sources.Agents = []string{}
+	hooksOf := func(steps []doctor.Step) int {
+		for _, s := range steps {
+			if h, ok := s.(doctor.HooksStep); ok {
+				return len(h.Agents)
+			}
+		}
+		return -1
+	}
+	if n := hooksOf(g.installSteps(cfg, "/b/claude-beckon", false)); n != 0 {
+		t.Errorf("install considers %d agents with none listed", n)
+	}
+	if n := hooksOf(g.installSteps(cfg, "/b/claude-beckon", true)); n != len(defaultAgents().All()) {
+		t.Errorf("uninstall considers %d agents, want every one", n)
 	}
 }

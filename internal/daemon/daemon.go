@@ -65,6 +65,9 @@ type Options struct {
 	Usage func() any
 	// Alive is the liveness check; nil is proc.Alive.
 	Alive func(pid int, start time.Time) bool
+	// Procs lists every process for the process poll of agents whose Stop
+	// does not report background work (REQ-AG-5); nil polls none.
+	Procs func() ([]agent.Proc, error)
 	// Now is the clock; nil is time.Now.
 	Now func() time.Time
 	// Exe is the claude-beckon the hooks run, for the hook-health check;
@@ -185,7 +188,7 @@ func Open(opt Options) (*Daemon, error) {
 	}
 
 	snap, err := store.Read(store.Path(opt.StateDir))
-	eopt := state.Options{RegistryPoll: cfg.Sources.RegistryPoll, Alive: opt.Alive}
+	eopt := state.Options{RegistryPoll: cfg.Sources.RegistryPoll, Alive: opt.Alive, Probed: d.probed}
 	var psnap *policy.Snapshot
 	switch {
 	case err == nil:
@@ -204,7 +207,7 @@ func Open(opt Options) (*Daemon, error) {
 		}
 		d.engine = state.New(eopt)
 	}
-	d.src = &state.Sources{Engine: d.engine}
+	d.src = &state.Sources{Engine: d.engine, Procs: opt.Procs, Start: procStart}
 	d.pol = policy.New(policy.Options{Notify: cfg.Notify, Notifier: d.opt.Notifier, Suppress: opt.Suppress,
 		Seen:  func(key string, at time.Time) []state.Change { return d.engine.Seen(key, at, state.SeenPresence) },
 		Muted: d.muted,
@@ -449,6 +452,29 @@ func (d *Daemon) command(ent spool.Entry) ([]state.Change, error) {
 // a time (REQ-AR-5, §3.4).
 func (d *Daemon) agentsEvery() time.Duration {
 	return d.cfg.Sources.AgentsPoll / time.Duration(max(len(d.src.Dirs), 1))
+}
+
+// probed reports an agent whose background work the process poll reads
+// (REQ-AG-5): one that implements agent.WorkReporter.
+func (d *Daemon) probed(id string) bool {
+	if d.opt.Agents == nil {
+		return false
+	}
+	a, ok := d.opt.Agents.Lookup(id)
+	if !ok {
+		return false
+	}
+	_, ok = a.(agent.WorkReporter)
+	return ok
+}
+
+// procStart is a process's start time, zero when it cannot be read.
+func procStart(pid int) time.Time {
+	p, err := proc.Lookup(pid)
+	if err != nil {
+		return time.Time{}
+	}
+	return p.Start
 }
 
 // discover refreshes the config dirs to poll: every agent's dirs that exist.

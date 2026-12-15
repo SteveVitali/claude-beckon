@@ -13,6 +13,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/SteveVitali/claude-beckon/internal/agent"
 	"github.com/SteveVitali/claude-beckon/internal/config"
 	"github.com/SteveVitali/claude-beckon/internal/daemon"
 	"github.com/SteveVitali/claude-beckon/internal/focus"
@@ -95,7 +96,7 @@ func (g *globals) daemonOptions(exe string, stderr io.Writer) daemon.Options {
 		LoadConfig: func() (config.Config, config.Report) { return g.loadConfig() },
 		Agents:     w.Agents, Notifier: w.Notifier, Suppress: w.Suppress, Presence: w.Presence,
 		Rewire: func(cfg config.Config) daemon.Wiring { return g.wiring(cfg, exe) },
-		Alive:  g.alive, Now: g.now,
+		Alive:  g.alive, Now: g.now, Procs: g.listProcs,
 		Exe: exe, Version: version, PID: os.Getpid(), Service: label, Stderr: stderr,
 	}
 	if g.usage != nil {
@@ -104,13 +105,30 @@ func (g *globals) daemonOptions(exe string, stderr io.Writer) daemon.Options {
 	return o
 }
 
+// psTimeout bounds one process listing for the daemon's process poll.
+const psTimeout = 2 * time.Second
+
+// listProcs lists every process for the daemon's process poll (REQ-AG-5):
+// ps by absolute path, argv only.
+func (g *globals) listProcs() ([]agent.Proc, error) {
+	ps, err := focus.PS(focus.PSPath, psTimeout)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]agent.Proc, len(ps))
+	for i, p := range ps {
+		out[i] = agent.Proc{PID: p.PID, PPID: p.PPID, Args: p.Args}
+	}
+	return out, nil
+}
+
 // wiring is what the daemon builds from the configuration: at start, and
 // again when a reload changes [notifier], sources.config_dirs or [focus]
 // (REQ-CF-3, ADR-028).
 func (g *globals) wiring(cfg config.Config, exe string) daemon.Wiring {
 	n := g.delivery(cfg, exe)
 	withClick(n, g.clickFocus(exe), notify.IDFilePath(paths.StateDir(g.env, g.home)))
-	w := daemon.Wiring{Notifier: n, Agents: newAgents(g.agentOptions(cfg, exe)...)}
+	w := daemon.Wiring{Notifier: n, Agents: newAgents(g.agentSpec(cfg, exe))}
 	if p := g.presence(cfg); p != nil {
 		w.Suppress, w.Presence = p, p
 	}

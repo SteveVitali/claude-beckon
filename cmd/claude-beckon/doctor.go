@@ -77,7 +77,7 @@ func (g *globals) runDoctor(out io.Writer, asJSON, fix bool) error {
 		return err
 	}
 	res := doctorJSON{Schema: 1, Checks: g.preamble(cfg, rep, exe), Fixed: []fixedJSON{}}
-	for _, s := range g.installSteps(cfg, exe) {
+	for _, s := range g.installSteps(cfg, exe, false) {
 		fs := s.Check()
 		if fix && slices.ContainsFunc(fs, fixable) {
 			r := g.fix(s, fs)

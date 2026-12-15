@@ -57,6 +57,7 @@ type wireFocus struct {
 }
 
 type wireSources struct {
+	Agents       []string `toml:"agents"`
 	ConfigDirs   []string `toml:"config_dirs"`
 	RegistryPoll string   `toml:"registry_poll"`
 	AgentsPoll   string   `toml:"agents_poll"`
@@ -86,7 +87,7 @@ func toWire(c Config) wire {
 		Notifier: wireNotifier(c.Notifier),
 		Focus: wireFocus{AttachTerminal: c.Focus.AttachTerminal,
 			AppleScriptTimeout: formatDuration(c.Focus.AppleScriptTimeout)},
-		Sources: wireSources{ConfigDirs: slices.Clone(c.Sources.ConfigDirs),
+		Sources: wireSources{Agents: slices.Clone(c.Sources.Agents), ConfigDirs: slices.Clone(c.Sources.ConfigDirs),
 			RegistryPoll: formatDuration(c.Sources.RegistryPoll),
 			AgentsPoll:   formatDuration(c.Sources.AgentsPoll)},
 		Status: wireStatus(c.Status),
@@ -126,6 +127,7 @@ func fromWire(w wire, base Config, src string, ps *Problems) Config {
 	c.Focus.AttachTerminal = v.oneOf("focus.attach_terminal", w.Focus.AttachTerminal, base.Focus.AttachTerminal, AttachTerminals)
 	c.Focus.AppleScriptTimeout = v.duration("focus.applescript_timeout", w.Focus.AppleScriptTimeout, base.Focus.AppleScriptTimeout, true)
 
+	c.Sources.Agents = v.subset("sources.agents", w.Sources.Agents, base.Sources.Agents, AgentIDs)
 	c.Sources.ConfigDirs = nilIfEmpty(slices.Clone(w.Sources.ConfigDirs))
 	c.Sources.RegistryPoll = v.duration("sources.registry_poll", w.Sources.RegistryPoll, base.Sources.RegistryPoll, true)
 	c.Sources.AgentsPoll = v.duration("sources.agents_poll", w.Sources.AgentsPoll, base.Sources.AgentsPoll, true)
@@ -159,6 +161,24 @@ func (v validator) duration(key, s string, fallback time.Duration, positive bool
 		return d
 	}
 	return fallback
+}
+
+// subset is a list of distinct values from allowed; an empty list is allowed
+// (it names none).
+func (v validator) subset(key string, vals, fallback, allowed []string) []string {
+	out := make([]string, 0, len(vals))
+	for _, s := range vals {
+		switch {
+		case !slices.Contains(allowed, s):
+			v.ps.errorf(v.src, key, "%q is not one of %s", s, strings.Join(allowed, ", "))
+			return slices.Clone(fallback)
+		case slices.Contains(out, s):
+			v.ps.errorf(v.src, key, "%q is listed twice", s)
+			return slices.Clone(fallback)
+		}
+		out = append(out, s)
+	}
+	return out
 }
 
 // ladder is an escalation ladder: positive, strictly increasing steps. An

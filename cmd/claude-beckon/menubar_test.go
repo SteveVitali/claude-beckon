@@ -211,7 +211,7 @@ func TestMenubarInstallUninstall(t *testing.T) {
 func TestMenubarStepInInitUninstallDoctor(t *testing.T) {
 	r := newBarRig(t)
 	step := func() menubarStep {
-		for _, s := range r.g.installSteps(config.Defaults(), r.g.exe) {
+		for _, s := range r.g.installSteps(config.Defaults(), r.g.exe, false) {
 			if m, ok := s.(menubarStep); ok {
 				return m
 			}

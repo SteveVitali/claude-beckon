@@ -145,8 +145,8 @@ func (g *globals) loadView(cfg config.Config) (view, error) {
 		}
 		why = "state.json unreadable"
 	}
-	agents := newAgents(claudecode.WithHome(g.home), claudecode.WithEnv(g.env),
-		claudecode.WithConfigDirs(cfg.Sources.ConfigDirs))
+	agents := newAgents(agentSpec{ids: cfg.Sources.Agents, home: g.home, env: g.env,
+		claude: []claudecode.Option{claudecode.WithConfigDirs(cfg.Sources.ConfigDirs)}})
 	var dirs []state.Dir
 	for _, a := range agents.All() {
 		ds, _ := a.DiscoverConfigDirs() // an agent whose dirs cannot be found adds none

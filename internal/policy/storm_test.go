@@ -487,3 +487,14 @@ func TestWakeLeavesSeenBlocks(t *testing.T) {
 	// block's first banner is not posted again
 	w.want("blocked: Needs your permission · Bash", "blocked: Still waiting on you · 1h 00m")
 }
+
+// REQ-AG-7: a Codex or Devin session's banner title carries its agent id,
+// before any profile; Claude Code's carries none.
+func TestTitleAgentTag(t *testing.T) {
+	p := New(Options{Notify: config.Defaults().Notify, Notifier: &notify.Fake{}, Branch: func(string) string { return "" }}, nil)
+	for agentID, want := range map[string]string{"claude-code": "proj", "codex": "[codex] proj", "devin": "[devin] proj"} {
+		if got := p.title(state.Session{Agent: agentID, Cwd: "/w/proj"}); got != want {
+			t.Errorf("%s: %q, want %q", agentID, got, want)
+		}
+	}
+}

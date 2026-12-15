@@ -11,7 +11,6 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/SteveVitali/claude-beckon/internal/agent"
-	"github.com/SteveVitali/claude-beckon/internal/agent/claudecode"
 	"github.com/SteveVitali/claude-beckon/internal/config"
 	"github.com/SteveVitali/claude-beckon/internal/focus"
 	"github.com/SteveVitali/claude-beckon/internal/notify"
@@ -276,8 +275,7 @@ func (g *globals) focuser(cfg config.Config, ss []state.Session) (*focus.Focuser
 	f.OSA = osa.Runner{Path: m.osascript, Timeout: cfg.Focus.AppleScriptTimeout}
 	f.Open, f.IT2, f.Installed, f.Tools = m.open, m.apps.IT2(), m.apps.Installed, m.apps.Tools()
 	f.Procs = func() ([]focus.Proc, error) { return focus.PS(m.ps, focusPSTimeout) }
-	opts := append([]claudecode.Option{claudecode.WithHome(g.home), claudecode.WithEnv(g.env)}, m.agentOpts...)
-	agents := newAgents(opts...)
+	agents := newAgents(agentSpec{home: g.home, env: g.env, claude: m.agentOpts})
 	f.Attach = func(t focus.Target) ([]string, error) {
 		a, ok := agents.Lookup(t.Agent)
 		if !ok {

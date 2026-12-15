@@ -5,6 +5,7 @@
 package hook
 
 import (
+	"errors"
 	"io"
 	"time"
 
@@ -81,10 +82,14 @@ func Run(in Input, deadline time.Duration) <-chan struct{} {
 
 // Capture builds the spool record for one invocation (REQ-CL-3). A payload
 // that is not JSON still yields a record, without a payload, so the daemon
-// learns that the hook fired and for which process.
+// learns that the hook fired and for which process. A run the adapter refuses
+// as another agent's yields none (REQ-AG-6).
 func Capture(in Input) *spool.Record {
 	raw, _ := io.ReadAll(io.LimitReader(in.Stdin, MaxPayload))
 	c, err := in.Agent.CaptureHook(raw, in.Env)
+	if errors.Is(err, agent.ErrForeign) {
+		return nil
+	}
 	r := &spool.Record{V: spool.Version, TS: in.Now().UTC(), Agent: in.AgentID, Payload: c.Payload}
 	if err != nil {
 		r.Error = err.Error()
@@ -93,6 +98,11 @@ func Capture(in Input) *spool.Record {
 	e.PID, e.PIDFrom = c.PID, "env"
 	if e.PID <= 0 {
 		e.PID, e.PIDFrom = in.PPID, "ppid"
+		if n, ok := in.Agent.(agent.ProcessNamer); ok {
+			if pid := named(in, n.ProcessName()); pid > 0 {
+				e.PID, e.PIDFrom = pid, "ancestor"
+			}
+		}
 	}
 	e.ConfigDir, e.Profile, e.Background = c.ConfigDir, c.Profile, c.Background
 	if len(c.Markers) > 0 {
@@ -117,6 +127,20 @@ func Capture(in Input) *spool.Record {
 		e.Ancestry = append(e.Ancestry, spool.Proc{PID: a.PID, Name: a.Name})
 	}
 	return r
+}
+
+// named is the nearest of the hook's parent and its ancestors whose process
+// name is name; 0 for none.
+func named(in Input, name string) int {
+	if p, err := in.Lookup(in.PPID); err == nil && p.Name == name {
+		return p.PID
+	}
+	for _, a := range in.Ancestry(in.PPID) {
+		if a.Name == name {
+			return a.PID
+		}
+	}
+	return 0
 }
 
 func terminalEnv(env paths.Env) map[string]string {

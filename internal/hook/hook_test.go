@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/SteveVitali/claude-beckon/internal/agent"
 	"github.com/SteveVitali/claude-beckon/internal/agent/claudecode"
 	"github.com/SteveVitali/claude-beckon/internal/paths"
 	"github.com/SteveVitali/claude-beckon/internal/proc"
@@ -339,3 +340,61 @@ func TestHookPathNeverTouchesTheTerminal(t *testing.T) {
 // package at a time without the race detector. Anywhere else (-race, a loaded
 // laptop, every package at once) the bounds are loose and only a hang fails.
 func strictTiming() bool { return os.Getenv("BECKON_HOOK_GATE") == "1" && !raceEnabled }
+
+// namedAgent is a capturer for an agent that runs hooks through a shell and
+// names its process (REQ-AG-3, REQ-AG-4).
+type namedAgent struct {
+	name string
+	err  error
+}
+
+func (a namedAgent) CaptureHook([]byte, paths.Env) (agent.Capture, error) {
+	return agent.Capture{Payload: json.RawMessage(`{}`), ConfigDir: "/u/.codex"}, a.err
+}
+func (a namedAgent) ProcessName() string { return a.name }
+
+// The session process is the nearest ancestor with the agent's name: the
+// parent when it is the agent, else the first named one above it.
+func TestCaptureFindsTheNamedAncestor(t *testing.T) {
+	in := fakeInput(t, strings.NewReader(`{}`), nil)
+	in.Agent, in.AgentID = namedAgent{name: "codex"}, "codex"
+	in.Lookup = func(pid int) (proc.Info, error) { return proc.Info{PID: pid, Start: started, Name: "sh"}, nil }
+	in.Ancestry = func(int) []proc.Info {
+		return []proc.Info{{PID: 700, Name: "devin"}, {PID: 650, Name: "codex"}, {PID: 600, Name: "codex"}}
+	}
+	if e := Capture(in).Enrich; e.PID != 650 || e.PIDFrom != "ancestor" {
+		t.Errorf("ancestor %+v", e)
+	}
+	in.Lookup = func(pid int) (proc.Info, error) { return proc.Info{PID: pid, Start: started, Name: "codex"}, nil }
+	if e := Capture(in).Enrich; e.PID != 800 || e.PIDFrom != "ancestor" {
+		t.Errorf("parent %+v", e)
+	}
+	in.Agent = namedAgent{name: "nobody"}
+	if e := Capture(in).Enrich; e.PID != 800 || e.PIDFrom != "ppid" {
+		t.Errorf("no named ancestor %+v", e)
+	}
+}
+
+// REQ-AG-6: a run the adapter refuses as another agent's spools nothing.
+func TestRunSpoolsNothingForAForeignRun(t *testing.T) {
+	in := fakeInput(t, strings.NewReader(`{}`), nil)
+	in.Agent = namedAgent{name: "codex", err: agent.ErrForeign}
+	wrote := false
+	in.Write = func(string, *spool.Record, int) (string, error) { wrote = true; return "", nil }
+	<-Run(in, time.Second)
+	if Capture(in) != nil || wrote {
+		t.Error("a foreign run was spooled")
+	}
+}
+
+// REQ-AG-6: Devin runs Claude Code's hooks too; that run is Devin's.
+func TestClaudeCodeRefusesDevinsRun(t *testing.T) {
+	in := fakeInput(t, strings.NewReader(`{}`), map[string]string{"DEVIN_PROJECT_DIR": "/w/proj", "CLAUDE_PROJECT_DIR": "/w/proj"})
+	if r := Capture(in); r != nil {
+		t.Errorf("Devin's run of Claude Code's hook was captured: %+v", r)
+	}
+	in = fakeInput(t, strings.NewReader(`{}`), map[string]string{"CLAUDE_PROJECT_DIR": "/w/proj"})
+	if Capture(in) == nil {
+		t.Error("Claude Code's own run was refused")
+	}
+}

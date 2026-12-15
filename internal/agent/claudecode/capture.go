@@ -25,11 +25,18 @@ const (
 	envAttended  = "CLAUDE_CODE_SESSION_ATTENDED"
 )
 
+// EnvDevinProject is set in the environment Devin runs hooks with. Devin also
+// runs Claude Code's hooks (it reads ~/.claude/settings.json), so a Claude Code
+// hook run that has it is Devin's, and is refused (REQ-AG-6, ADR-034).
+const (
+	EnvDevinProject = "DEVIN_PROJECT_DIR"
+)
+
 // KindMarkers are the REQ-ST-1 session-kind markers, recorded raw.
 var KindMarkers = []string{envJobDir, envEntry, envAttended}
 
 // IdentityEnv is every environment key CaptureHook reads.
-var IdentityEnv = append([]string{envPID, envConfigDir, envProfile}, KindMarkers...)
+var IdentityEnv = append([]string{EnvDevinProject, envPID, envConfigDir, envProfile}, KindMarkers...)
 
 // MaxText bounds every free-text field the spool keeps (REQ-CL-3: the last
 // assistant message is truncated to 1 KB).
@@ -41,6 +48,9 @@ var ErrNotObject = errors.New("hook payload is not a JSON object")
 // CaptureHook trims one hook payload and reads the session's identity from the
 // environment (spec §4.2).
 func (a *Adapter) CaptureHook(raw []byte, env paths.Env) (agent.Capture, error) {
+	if _, ok := paths.Lookup(env, EnvDevinProject); ok {
+		return agent.Capture{}, agent.ErrForeign // Devin running Claude Code's hooks (REQ-AG-6)
+	}
 	c := agent.Capture{Markers: map[string]string{}}
 	if v, ok := paths.Lookup(env, envPID); ok {
 		if pid, err := strconv.Atoi(v); err == nil && pid > 0 {

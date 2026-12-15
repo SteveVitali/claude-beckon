@@ -90,7 +90,7 @@ func (g *globals) hookPost(name string) {
 	if err != nil {
 		return
 	}
-	agents := newAgents(g.agentOptions(cfg, exe)...)
+	agents := newAgents(g.agentSpec(cfg, exe))
 	ev, err := state.ToEvent(rec, agents)
 	if err != nil {
 		return

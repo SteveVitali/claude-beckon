@@ -156,6 +156,20 @@ type Session struct {
 	// (REQ-A-15); BusyAfterStop that the registry read busy after a Stop.
 	IdlePoll      *time.Time `json:"idle_poll,omitempty"`
 	BusyAfterStop bool       `json:"busy_after_stop,omitempty"`
+	// Probe says the session's background work comes from the daemon's
+	// process poll, its agent's Stop not reporting it; WorkAt is the last
+	// poll's time (REQ-AG-5).
+	Probe  bool       `json:"probe,omitempty"`
+	WorkAt *time.Time `json:"work_at,omitempty"`
+}
+
+// AgentTag is "[<agent id>] " for a session of an agent other than Claude
+// Code, which has no registry name to show (REQ-AG-7); "" otherwise.
+func (s Session) AgentTag() string {
+	if s.Agent == "" || s.Agent == agent.ClaudeCode {
+		return ""
+	}
+	return "[" + s.Agent + "] "
 }
 
 // Block is what a blocked session waits for (REQ-A-14, REQ-ST-9).
@@ -193,6 +207,9 @@ type Subagent struct {
 	Type  string    `json:"type"`
 	Tool  string    `json:"tool,omitempty"`
 	Since time.Time `json:"since"`
+	// Inferred: its end is not reported; a continuation Stop retires it
+	// (REQ-AG-5).
+	Inferred bool `json:"inferred,omitempty"`
 }
 
 // Thread is one thread's open tool uses, oldest first.
@@ -230,6 +247,9 @@ type Health struct {
 	// readings whose start the live pid contradicted, once each per daemon
 	// run (REQ-AR-13, ADR-019); always written, additive to schema 1.
 	RegistryStartMismatch int `json:"registry_start_mismatch"`
+	// WorkFailed counts process polls whose process listing failed
+	// (REQ-AG-5); additive to schema 1.
+	WorkFailed int `json:"work_failed,omitempty"`
 }
 
 // Key is the canonical live-session key, <config dir>:<pid>:<start epoch

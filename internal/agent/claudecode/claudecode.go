@@ -17,7 +17,7 @@ import (
 )
 
 // ID is the adapter id.
-const ID = "claude-code"
+const ID = agent.ClaudeCode
 
 // Adapter implements agent.Agent and agent.HookCapturer for Claude Code.
 type Adapter struct {
