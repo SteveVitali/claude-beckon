@@ -8,6 +8,7 @@ import (
 
 	"github.com/SteveVitali/claude-beckon/internal/agent"
 	"github.com/SteveVitali/claude-beckon/internal/agent/claudecode"
+	"github.com/SteveVitali/claude-beckon/internal/agent/codex"
 	"github.com/SteveVitali/claude-beckon/internal/doctor"
 )
 
@@ -174,5 +175,28 @@ func TestHooksStepRemarks(t *testing.T) {
 	}
 	if f := s.Check(); len(f) != 1 || f[0].Status != doctor.Warn {
 		t.Errorf("check: %+v", f)
+	}
+}
+
+// REQ-AG-3: an agent that needs a step before its handlers run (Codex's hook
+// trust) gets its note under its file when init installs, not on uninstall.
+func TestHooksStepAgentNote(t *testing.T) {
+	home := t.TempDir()
+	os.MkdirAll(filepath.Join(home, ".codex"), 0o700)
+	a := codex.New(codex.WithHome(home), codex.WithEnv(func(string) (string, bool) { return "", false }))
+	s := doctor.HooksStep{Agents: []agent.HookInstaller{a}, Exe: exe, Home: home}
+	details := func(r doctor.Result) string {
+		var out string
+		for _, x := range r.Actions {
+			out += strings.Join(x.Details, "\n")
+		}
+		return out
+	}
+	if d := details(s.Install(doctor.Options{DryRun: true})); !strings.Contains(d, "open /hooks in Codex") {
+		t.Errorf("install details miss the trust note:\n%s", d)
+	}
+	s.Install(doctor.Options{})
+	if d := details(s.Uninstall(doctor.Options{})); strings.Contains(d, "open /hooks in Codex") {
+		t.Errorf("uninstall printed the trust note:\n%s", d)
 	}
 }

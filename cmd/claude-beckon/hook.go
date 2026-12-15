@@ -10,6 +10,7 @@ import (
 
 	"github.com/SteveVitali/claude-beckon/internal/agent"
 	"github.com/SteveVitali/claude-beckon/internal/agent/claudecode"
+	"github.com/SteveVitali/claude-beckon/internal/agent/codex"
 	"github.com/SteveVitali/claude-beckon/internal/hook"
 	"github.com/SteveVitali/claude-beckon/internal/paths"
 	"github.com/SteveVitali/claude-beckon/internal/proc"
@@ -71,6 +72,8 @@ func (g *globals) hookCapturer(id string) (hookAgent, bool) {
 	switch id {
 	case claudecode.ID:
 		return hookAgent{id, claudecode.New(claudecode.WithHome(g.home))}, true
+	case codex.ID:
+		return hookAgent{id, codex.New(codex.WithHome(g.home))}, true
 	}
 	return hookAgent{}, false
 }

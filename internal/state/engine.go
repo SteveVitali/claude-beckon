@@ -300,7 +300,9 @@ func (e *Engine) Apply(ev agent.Event, term *Terminal) []Change {
 	case agent.UserPromptSubmit:
 		e.prompt(s, ev, &c)
 	case agent.PreToolUse:
-		e.ensureTurn(s, ev, &c)
+		if !s.subagentAfterStop(ev.Thread) {
+			e.ensureTurn(s, ev, &c)
+		}
 		e.progress(s, ev.Thread, at, &c)
 		th := s.thread(ev.Thread)
 		th.Open = append(th.Open, OpenTool{ID: ev.Tool.ID, Name: ev.Tool.Name, Detail: ev.Tool.Detail, Since: at})
@@ -339,6 +341,11 @@ func (e *Engine) Apply(ev agent.Event, term *Terminal) []Change {
 	case agent.SubagentStart:
 		if ev.Subagent != nil && ev.Subagent.Type != "" && !slices.ContainsFunc(s.Subagents, func(a Subagent) bool { return a.ID == ev.Subagent.ID }) {
 			s.Subagents = append(s.Subagents, Subagent{ID: ev.Subagent.ID, Type: ev.Subagent.Type, Since: at, Inferred: ev.Subagent.Inferred})
+			// Codex reports the subagent after the Stop of the turn that
+			// spawned it: that turn ended with work in flight (ADR-034)
+			if s.State == Done && s.Provisional && s.StopAt != nil {
+				e.stopped(s, *s.StopAt, &c)
+			}
 		}
 	case agent.SubagentStop:
 		if ev.Subagent != nil {
@@ -508,6 +515,13 @@ func (e *Engine) stopped(s *Session, at time.Time, c *changes) {
 	t := at
 	s.Provisional, s.StopAt, s.BusyAfterStop, s.Seen = true, &t, false, false
 	c.emit(s, Done, at, CauseStop, true)
+}
+
+// subagentAfterStop reports a tool event of a running subagent while no turn
+// is open: the subagent works on after the turn that spawned it ended, and
+// its tools do not reopen that turn (REQ-AG-5).
+func (s *Session) subagentAfterStop(thread string) bool {
+	return thread != "" && s.Turn == nil && slices.ContainsFunc(s.Subagents, func(a Subagent) bool { return a.ID == thread })
 }
 
 // retireInferred removes the oldest inferred subagent (REQ-AG-5).

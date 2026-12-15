@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 
 	"github.com/spf13/cobra"
 
@@ -15,6 +16,8 @@ import (
 	"github.com/SteveVitali/claude-beckon/internal/config"
 	"github.com/SteveVitali/claude-beckon/internal/doctor"
 	"github.com/SteveVitali/claude-beckon/internal/paths"
+	"github.com/SteveVitali/claude-beckon/internal/state"
+	"github.com/SteveVitali/claude-beckon/internal/store"
 )
 
 const initLong = "init installs what beckon needs, one step at a time, each safe to run again:\n" +
@@ -93,8 +96,19 @@ func (g *globals) installSteps(cfg config.Config, exe string, uninstall bool) []
 
 // agentSpec is the adapters as cfg configures them, running exe.
 func (g *globals) agentSpec(cfg config.Config, exe string) agentSpec {
-	return agentSpec{ids: cfg.Sources.Agents, home: g.home, env: g.env, exe: exe,
+	return agentSpec{ids: cfg.Sources.Agents, home: g.home, env: g.env, exe: exe, seen: g.agentSeen,
 		claude: []claudecode.Option{claudecode.WithConfigDirs(cfg.Sources.ConfigDirs), claudecode.WithManagedSettings(g.managed)}}
+}
+
+// agentSeen reports whether state.json holds a session of agent id that hook
+// events reached: proof that the agent runs beckon's hooks (Codex's trust,
+// REQ-AG-3).
+func (g *globals) agentSeen(id string) bool {
+	snap, err := store.Read(store.Path(paths.StateDir(g.env, g.home)))
+	if err != nil {
+		return false
+	}
+	return slices.ContainsFunc(snap.Sessions, func(s state.Session) bool { return s.Agent == id && s.Hooked })
 }
 
 func (g *globals) runInit(out io.Writer, o doctor.Options, uninstall bool) error {
