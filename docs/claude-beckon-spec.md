@@ -1,7 +1,13 @@
 # claude-beckon — product and systems design specification
 
-- **Status:** canonical 2026-12-09 — ratified by the operator (Q-1…Q-20 resolved; ledger O3) · v1.1 (amended
-  2026-12-10, GATE-ACCEPT)
+- **Status:** canonical 2026-12-09 — ratified by the operator (Q-1…Q-20 resolved; ledger O3) · v1.2 (amended
+  2026-12-15, A-10)
+- **v1.1 → v1.2 delta (A-10, decompose-spec amendment protocol):** the operator asked for Codex and Devin support
+  (2026-12-15); the research behind it is ADR-034 (sandboxed traces of Codex 0.171 and Devin 3000.12). §3.6 adds
+  REQ-AG-3…REQ-AG-7: a `codex` and a `devin` adapter, background work for agents whose `Stop` does not report it,
+  a guard against Devin running Claude Code's hooks, and `sources.agents`. REQ-AG-1 and REQ-AG-2 are reworded for
+  more than one agent; §4.1, §10 and Appendix D gain the Codex/Devin handler and the new key. No requirement id is
+  removed or renumbered.
 - **v1.0 → v1.1 delta (GATE-ACCEPT amendments, decompose-spec amendment protocol):** the operator approved
   A-1…A-8 of `docs/build/CAPSTONE_CLOSURE.md` §4 (closes D-CAP.1-1), so the text matches shipped behaviour:
   - A-1: Ghostty focus is gated at ≥ 1.4, not 1.3 (§7 table REQ-D-3, §15.2; ADR-022 §3);
@@ -381,9 +387,38 @@ child is silent (Q-12) and unattributed when its driver is detached (REQ-A-27).
 ### 3.6 Agent-adapter seam [Q-5]
 - **REQ-AG-1** The daemon, hook and focus depend on an `Agent` interface: `ID()`, `DiscoverConfigDirs()`,
   `InstallHooks(dir)` / `UninstallHooks(dir)` / `HooksPresent(dir)`, `ParseHookEvent(stdin, env) → Event`,
-  `PollSessions(dir) → []Observation`, `AttachCommand(session) → argv`. v1 ships `claude-code` only.
+  `PollSessions(dir) → []Observation`, `AttachCommand(session) → argv`. v1 shipped `claude-code` only; v1.2 adds
+  `codex` and `devin` (REQ-AG-3…REQ-AG-7) *(v1.2: A-10)*.
 - **REQ-AG-2** The normalized `Event` and `Observation` types are agent-neutral (§2.4 vocabulary). Nothing outside
-  the `claude-code` package reads Claude Code payload field names.
+  an agent's adapter package reads that agent's payload field names *(v1.2: A-10)*.
+- **REQ-AG-3** *(v1.2: A-10)* The `codex` adapter (OpenAI Codex CLI). Hooks live in `$CODEX_HOME/hooks.json`
+  (default `~/.codex`) for `SessionStart`, `UserPromptSubmit`, `PreToolUse`, `PostToolUse`, `PermissionRequest`,
+  `SubagentStart`, `SubagentStop`, `Stop`, `Interrupt` and `SessionEnd`. The session process is the hook's nearest
+  ancestor named `codex`; the config dir is `$CODEX_HOME`. Subagents come exactly from `SubagentStart` /
+  `SubagentStop` (`agent_id`), and a subagent's own events (they carry `agent_id`) belong to its thread: its
+  `UserPromptSubmit` is not a user prompt. `Interrupt` closes the turn with no banner. Codex runs a hook only once
+  the user has trusted it in Codex's `/hooks` review: `init` says so, and `doctor` reports it until a Codex event
+  has arrived.
+- **REQ-AG-4** *(v1.2: A-10)* The `devin` adapter (Devin CLI). Hooks live under `hooks` in
+  `~/.config/devin/config.json` for `SessionStart`, `UserPromptSubmit`, `PreToolUse`, `PostToolUse`,
+  `PermissionRequest`, `Stop` and `SessionEnd`, next to the user's own. The session process is the hook's nearest
+  ancestor named `devin`; the config dir is `~/.config/devin`. A `PreToolUse` of `ask_user_question` (question) or
+  `exit_plan_mode` (plan) blocks until that tool's `PostToolUse`. A `run_subagent` with `is_background: true` whose
+  result names an `agent_id` starts an inferred subagent (REQ-AG-5).
+- **REQ-AG-5** *(v1.2: A-10)* Background work for an agent whose `Stop` does not report it (Codex, Devin):
+  - **Shells:** the live `<shell> -c` children of the session process, beckon's own hook excluded, polled every
+    `registry_poll` while the session is a provisional `done` or `background`. At the `Stop`, only children that
+    started at least 300 ms before it count. A provisional `done` is confirmed only after one such poll after its
+    `Stop`, or 3 × `registry_poll` after it when no poll succeeds.
+  - **Inferred subagents (Devin):** each `Stop` with no user prompt since the previous `Stop` retires the oldest
+    inferred subagent. When inferred subagents are all the work left and no hook event has arrived for 10 minutes,
+    they are dropped: a miscount delays the finished banner, never loses it.
+  - `background` and `done` then behave as §2 and §5 say; REQ-PO-2 and REQ-PO-3 are unchanged.
+- **REQ-AG-6** *(v1.2: A-10)* A Claude Code hook run whose environment holds `DEVIN_PROJECT_DIR` is Devin running
+  Claude Code's hooks (Devin reads `~/.claude/settings.json` by default). Nothing is spooled for it.
+- **REQ-AG-7** *(v1.2: A-10)* `sources.agents` (default `["claude-code", "codex", "devin"]`) names the agents beckon
+  watches. `init`, `uninstall`, `doctor` and the daemon consider only those, and skip an agent whose config dir does
+  not exist. A session of an agent other than Claude Code has its agent id in its title (`[codex] <name>`).
 
 ---
 
@@ -411,6 +446,10 @@ resolved at `init` time):
   resolved path, and write the target with an atomic replace. They never replace a symlink with a file.
 - **REQ-A-9** beckon's handlers are recognised by exact executable path + `hook` arg; install/uninstall touch only
   those.
+
+*(v1.2: A-10)* Codex and Devin run a handler as a shell command string, so their handler is
+`'<abs path>/claude-beckon' hook --agent codex` (or `devin`) with `"timeout": 5`, recognised by that exact string
+(REQ-AG-3, REQ-AG-4).
 
 ### 4.2 Hook behaviour
 - **REQ-A-2** The hook never blocks or alters Claude Code: always exits 0, prints no decision, has a p99 budget
@@ -660,6 +699,7 @@ attach_terminal = "auto"        # auto | iterm2 | terminal | ghostty | wezterm |
 applescript_timeout = "5s"
 
 [sources]
+agents = ["claude-code", "codex", "devin"]   # the agents beckon watches (v1.2: A-10, REQ-AG-7)
 config_dirs = []                # extra config dirs; ~/.claude and ~/.claude-* are auto-discovered
 registry_poll = "2s"
 agents_poll = "30s"
@@ -933,6 +973,11 @@ Generated from the spec text (every bold `**REQ-…**` is the defining occurrenc
 | REQ-AR-13 | 3.3 | spec | TS-5 |
 | REQ-AG-1 | 3.6 | spec | unit tests + review |
 | REQ-AG-2 | 3.6 | spec | unit tests + review |
+| REQ-AG-3 | 3.6 | A-10 (ADR-034 traces) | unit tests + golden traces |
+| REQ-AG-4 | 3.6 | A-10 (ADR-034 traces) | unit tests + golden traces |
+| REQ-AG-5 | 3.6 | A-10 (ADR-034 traces) | engine tests (fake clock, fake process table) |
+| REQ-AG-6 | 3.6 | A-10 (ADR-034 traces) | unit tests |
+| REQ-AG-7 | 3.6 | A-10 | config + step tests |
 | REQ-PO-1 | 5.1 | spec | TS-2 |
 | REQ-PO-2 | 5.1 | spec | TS-2 |
 | REQ-PO-3 | 5.1 | spec | TS-2 |
@@ -1111,7 +1156,7 @@ Fixtures: `testdata/traces/{S0,S0b,S1,S1b,S2,S3,S4,I1-interactive,I2-crash,B1-bg
 | What | Value |
 |---|---|
 | Binary | `claude-beckon` |
-| Hook handler | `<abs path>/claude-beckon` + args `["hook"]` |
+| Hook handler | `<abs path>/claude-beckon` + args `["hook"]`; Codex and Devin: the shell command `'<abs path>/claude-beckon' hook --agent codex` / `devin` (v1.2: A-10) |
 | LaunchAgent label / systemd unit | `com.claude-beckon.daemon` / `claude-beckon.service` (from `init`, macOS / Linux), plus Homebrew's `homebrew.mxcl.claude-beckon` / `homebrew.claude-beckon.service` (from `brew services`, macOS / Linux, pinned by the formula's `name` DSL) (REQ-F-9; v1.1: A-4) |
 | Banner groups (= banner keys) | `beckon.<12 hex>` per session; `beckon.digest`; `beckon.health` |
 | Command files | `spool/cmd-<unixnano>-<pid>.json` (REQ-AR-11) |
