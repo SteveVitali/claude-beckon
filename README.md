@@ -23,6 +23,9 @@ many sessions at once: one banner per session, replaced rather than stacked; a d
 once; escalation for a question left unanswered; mute and snooze; interactive, background (`claude --bg`) and
 [claude-as](https://github.com/SteveVitali/claude-as) profile sessions alike.
 
+It watches [Codex](https://github.com/openai/codex) and Devin CLI sessions too, with the same rule: a banner when
+the agent asks for input, and when a turn ends with no background work left ([Agents](#agents)).
+
 A single static Go binary: a small resident daemon, a hook that spools each event in a few milliseconds, and no
 network access, ever.
 
@@ -185,6 +188,7 @@ linux = "dbus"                  # or notify-send
 attach_terminal = "auto"        # auto | iterm2 | terminal | ghostty | wezterm | kitty: where attach tabs open
 
 [sources]
+agents = ["claude-code", "codex", "devin"]   # the agents beckon watches
 config_dirs = []                # extra Claude Code config dirs; ~/.claude and its profiles are found anyway
 ```
 
@@ -195,6 +199,24 @@ Precedence, lowest to highest: built-in defaults → the config file → the env
 `CLAUDE_BECKON_CONFIG_DIRS`, `CLAUDE_BECKON_STATE_DIR`, `CLAUDE_BECKON_NOTIFIER`, `CLAUDE_BECKON_NO_NOTIFY`) →
 flags. `CLAUDE_BECKON_CONFIG_DIRS` is `:`-separated and replaces `sources.config_dirs`; `CLAUDE_BECKON_NO_NOTIFY`,
 set to anything but a false value, stops all posting.
+
+## Agents
+
+`init` installs beckon's hooks into every agent it finds, and `sources.agents` (default all three) chooses which
+ones beckon watches.
+
+| Agent | Hooks | Background work it knows about | Notes |
+|---|---|---|---|
+| Claude Code | every config dir's `settings.json` | shells, subagents and background tasks, from Claude Code itself | interactive, `claude --bg` and claude-as profile sessions |
+| Codex | `$CODEX_HOME/hooks.json` (`~/.codex`) | subagents, exactly; background shells, from the process table | Codex runs a new hook only after you trust it: open `/hooks` in Codex once after `init` (`doctor` warns until it does) |
+| Devin CLI | `hooks` in `~/.config/devin/config.json`, next to your own | background subagents (inferred from `run_subagent`); background shells, from the process table | Devin also runs Claude Code's hooks; beckon ignores those runs, so a Devin session is never counted twice |
+
+Codex and Devin sessions are titled `[codex] <dir>` and `[devin] <dir>`; a click focuses their pane like any
+other session's. Neither agent reports, at the end of a turn, what is still running, so beckon counts it itself.
+For Devin, a background subagent's finish is inferred from the extra turn it triggers; if that ever miscounts, the
+"finished" banner arrives 10 minutes late, never not at all. A command detached from the agent (`nohup … &`) is
+invisible to beckon, as it is for Claude Code. [ADR-034](docs/adr/ADR-034-codex-and-devin-adapters.md) has the
+details.
 
 ## Platforms and terminals
 
@@ -237,6 +259,9 @@ or if any of beckon's own packages imports `net`. No telemetry, no analytics, no
 - beckon's hook handlers in each Claude Code config dir's `settings.json` — `init` and `doctor --fix` only, the
   real file behind any symlink, backed up once to `settings.json.claude-beckon-backup` beside it; every other key and every other
   program's handler is left as it was;
+- beckon's hook handlers in Codex's `$CODEX_HOME/hooks.json` (`~/.codex`) and under `hooks` in Devin's
+  `~/.config/devin/config.json`, when those dirs exist and `sources.agents` names the agent — the same rules: backed
+  up once beside the file, nothing else touched;
 - the daemon service: the LaunchAgent `~/Library/LaunchAgents/com.claude-beckon.daemon.plist` (macOS) or the
   systemd user unit `${XDG_CONFIG_HOME:-~/.config}/systemd/user/claude-beckon.service` (Linux). With
   `brew services`, Homebrew writes its own (`homebrew.mxcl.claude-beckon`, `homebrew.claude-beckon.service`) and
@@ -256,6 +281,8 @@ or if any of beckon's own packages imports `net`. No telemetry, no analytics, no
 - to post: `terminal-notifier`, or `osascript` without it (macOS); the session bus's notification server, or
   `notify-send` (Linux);
 - to manage the service: `launchctl` (macOS), `systemctl --user` (Linux); `lsregister` to register the notifier;
+- to read the background shells of a Codex or Devin session: `ps`, once per poll, and only while such a session's turn
+  has just ended or has work running;
 - to focus a session: `osascript` (iTerm2, Terminal.app, Ghostty), `it2`, `tmux`, `wezterm`, `kitten`, `zed`,
   `code`, `cursor`, `open`, and `claude attach` or `claude-as` for a background session;
 - to know where you are: `ioreg` (screen lock and idle time), `lsappinfo` (the frontmost app), `ps` (the process

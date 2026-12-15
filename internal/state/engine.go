@@ -25,6 +25,10 @@ const (
 	// the Stop, or after it, is not the turn's background work (it is likely
 	// another program's hook for the same Stop).
 	stopMargin = 300 * time.Millisecond
+	// startupGrace: a child that started this soon after the session process
+	// is a helper the agent starts with itself (an MCP server run through a
+	// shell), not a turn's background work (REQ-AG-5).
+	startupGrace = 5 * time.Second
 	// probeWait is how many registry polls a provisional done of a probed
 	// session waits for a process poll before it confirms anyway (REQ-AG-5).
 	probeWait = 3
@@ -563,6 +567,10 @@ func (e *Engine) ObserveWork(key string, tasks []agent.Task, at time.Time) []Cha
 	var c changes
 	t := at
 	s.WorkAt = &t
+	if s.Start != nil {
+		helpers := s.Start.Add(startupGrace)
+		tasks = slices.DeleteFunc(slices.Clone(tasks), func(k agent.Task) bool { return !k.Since.IsZero() && k.Since.Before(helpers) })
+	}
 	switch {
 	case s.State == Done && s.Provisional && s.StopAt != nil:
 		cut := s.StopAt.Add(-stopMargin)
