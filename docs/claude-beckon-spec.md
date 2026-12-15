@@ -6,7 +6,7 @@
   (2026-12-15); the research behind it is ADR-034 (sandboxed traces of Codex 0.171 and Devin 3000.12). §3.6 adds
   REQ-AG-3…REQ-AG-7: a `codex` and a `devin` adapter, background work for agents whose `Stop` does not report it,
   a guard against Devin running Claude Code's hooks, and `sources.agents`. REQ-AG-1 and REQ-AG-2 are reworded for
-  more than one agent; §4.1, §10 and Appendix D gain the Codex/Devin handler and the new key. No requirement id is
+  more than one agent; §4.1 and Appendix D gain the Codex/Devin handler; §10 gains `sources.agents` with the code that reads it (AG.1). No requirement id is
   removed or renumbered.
 - **v1.0 → v1.1 delta (GATE-ACCEPT amendments, decompose-spec amendment protocol):** the operator approved
   A-1…A-8 of `docs/build/CAPSTONE_CLOSURE.md` §4 (closes D-CAP.1-1), so the text matches shipped behaviour:
@@ -699,7 +699,6 @@ attach_terminal = "auto"        # auto | iterm2 | terminal | ghostty | wezterm |
 applescript_timeout = "5s"
 
 [sources]
-agents = ["claude-code", "codex", "devin"]   # the agents beckon watches
 config_dirs = []                # extra config dirs; ~/.claude and ~/.claude-* are auto-discovered
 registry_poll = "2s"
 agents_poll = "30s"
