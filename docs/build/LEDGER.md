@@ -15,9 +15,9 @@
 ## CURRENT STATE
 
 ```
-projectStatus:   IN_PROGRESS   # NOT_STARTED | IN_PROGRESS | BLOCKED | PAUSED | DONE
-nextTicket:      AG.3
-lastCompleted:   AG.2
+projectStatus:   DONE   # NOT_STARTED | IN_PROGRESS | BLOCKED | PAUSED | DONE
+nextTicket:      DONE
+lastCompleted:   AG.3
 blockedOn:       (nothing)
 pauseRequested:  false
 returnPass:      (none)             # comma-separated ticket ids only
@@ -28,13 +28,13 @@ dispatchTarget:  subagent · worker=claude-code/claude-opus-5-5[1m]/high · wind
 buildWorktree:   /Users/stevenvitali/claude-beckon-build
 buildBranchBase: stevenvitali/claude-beckon
 pinnedBaseSha:   d6c4fed9045ee281d5e7567c479b91ef1f73368d
-chainTip:        stevenvitali/claude-beckon-ag2
+chainTip:        stevenvitali/claude-beckon-ag3
 benchmarkSet:    N/A
 autonomy:        checkpoint
 mergePolicy:     AUTO-BOTTOM-UP           # NONE | OPERATOR | AUTO-BOTTOM-UP
 round:           1
 harness:         devin-cli/claude-opus-5-5/high   # optional: <harness>/<model-id>/<tier>
-updatedAt:       2026-12-15T19:35:33Z
+updatedAt:       2026-12-15T19:50:16Z
 ```
 
 ## OPEN FINDINGS
@@ -161,3 +161,4 @@ updatedAt:       2026-12-15T19:35:33Z
 - 2026-12-15 — A-10 opened (recorded 2026-12-15T19:07:40Z): the operator asked for Codex and Devin support; research (sandboxed Codex 0.171 / Devin 3000.12 traces) in ADR-034; spec v1.2 amended (REQ-AG-3…REQ-AG-7); Round 2 tickets AG.1–AG.3 added to the manifest; built in-session as stacked PRs from `stevenvitali/claude-beckon-a10-spec`. harness: devin-cli/claude-opus-5-5/high
 - 2026-12-15 — AG.1 done — stevenvitali/claude-beckon-ag1 · PR #29 · base stevenvitali/claude-beckon-a10-spec (PR #28) · agent-neutral plumbing: shared hookfile editor, hook --agent + named-ancestor pid + ErrForeign (Devin guard), engine process-table work + confirm-after-poll + inferred subagents + valve + Interrupt, daemon process poll, sources.agents, agent title tags; race/vet/gofmt/hook gate green. harness: devin-cli/claude-opus-5-5/high
 - 2026-12-15 — AG.2 done — stevenvitali/claude-beckon-ag2 · PR #30 · base stevenvitali/claude-beckon-ag1 (PR #29) · Codex adapter (parse, hooks.json, process-poll work, trust note + doctor), engine ordering fixes found by the trace replay (SubagentStart after Stop; subagent tools after Stop); race/vet/gofmt/hook gate green. harness: devin-cli/claude-opus-5-5/high
+- 2026-12-15 — AG.3 done — stevenvitali/claude-beckon-ag3 · base stevenvitali/claude-beckon-ag2 (PR #30) · Devin adapter, startup-helper filter, README/CAPABILITIES/CHANGELOG; live sandbox check of Codex and Devin (background shell, background subagent, approval, question) passed; Round 2 (A-10) complete, awaiting operator merge of #28–#31. harness: devin-cli/claude-opus-5-5/high

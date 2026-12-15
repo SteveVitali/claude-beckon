@@ -104,3 +104,21 @@ Terminal.app and Ghostty adapters now also activate the application through Laun
 switches to the window's Space, as the `it2` path already did (PR #24; engineered: `TestITerm2ByUUID`,
 `TestTerminalByTTY`, `TestGhostty`, `TestRaiseFailureKeepsLevel`). The verified rows' statuses and timings above are
 from before this extra step. The owed live checks stay owed, D-V101-1…D-V101-15, due before the v1.1.0 tag.
+
+## Agents (spec v1.2, A-10)
+
+Added by AG.3, 2026-12-15T19:48:14Z (`date -u`). Verified on macOS 14.4 with a dev build of AG.3 and a sandbox daemon (its own
+state dir, notifications off), driving sandboxed interactive sessions (Codex 0.171.0, GPT-5.6-Luna; Devin
+3000.12.57, SWE-2.1 Medium). The decisions were read from the sandbox `events.log`. Evidence: `docs/build/runs/AG.3.md`.
+
+| Agent · scenario | What beckon did | Status |
+|---|---|---|
+| Codex · background shell (`sleep 40`) outliving the turn | `background` (1 shell running) for 38 s, then "Finished · 44s · all background work done" | **verified**, live-executed |
+| Codex · background subagent (`sleep 30`) | `background` until the subagent's work ended, then "Finished · 41s · all background work done" | **verified**, live-executed |
+| Codex · approval prompt, denied | "Needs your permission · Bash" after the 2 s grace; the denial (`Interrupt`) went idle and removed the banner | **verified**, live-executed |
+| Devin · background subagent | the turn stayed open until the continuation `Stop`, then "Finished · 15s · all background work done" | **verified**, live-executed |
+| Devin · approval, then a background shell (`sleep 30`) | "Needs your permission · exec", removed on approval; `background` (1 shell running), then "Finished · 41s · all background work done" | **verified**, live-executed |
+| Devin · `ask_user_question` | "Asked you a question · Pick a colour", removed on the answer; "Finished" with the reply | **verified**, live-executed |
+| Devin running Claude Code's hooks (REQ-AG-6) | refused by the Claude Code adapter, nothing spooled | engineered (`TestClaudeCodeRefusesDevinsRun`) |
+| Codex's `/hooks` trust step | `init` prints it; `doctor` warns until a Codex event has reached beckon | engineered (`TestHooksStepAgentNote`, `TestDoctorTrust`) |
+| A click on a Codex or Devin banner | the same focus path as a Claude Code session in that terminal (the hook records the terminal identity) | engineered; the terminal rows above apply |

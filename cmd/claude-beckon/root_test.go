@@ -162,7 +162,7 @@ func TestShippedAgents(t *testing.T) {
 	for _, a := range defaultAgents().All() {
 		ids = append(ids, a.ID())
 	}
-	if !slices.Equal(ids, []string{"claude-code", "codex"}) {
+	if !slices.Equal(ids, []string{"claude-code", "codex", "devin"}) {
 		t.Errorf("registered agents = %v", ids)
 	}
 }
@@ -174,7 +174,7 @@ func TestSourcesAgentsLimitTheRegistry(t *testing.T) {
 	for _, c := range []struct {
 		ids  []string
 		want int
-	}{{nil, len(defaultAgents().All())}, {[]string{}, 0}, {[]string{"claude-code"}, 1}, {[]string{"devin"}, 0}} {
+	}{{nil, len(defaultAgents().All())}, {[]string{}, 0}, {[]string{"claude-code"}, 1}, {[]string{"devin", "codex"}, 2}} {
 		if got := len(newAgents(agentSpec{ids: c.ids}).All()); got != c.want {
 			t.Errorf("%v: %d agents, want %d", c.ids, got, c.want)
 		}

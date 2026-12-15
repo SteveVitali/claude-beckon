@@ -17,6 +17,7 @@ import (
 	"github.com/SteveVitali/claude-beckon/internal/agent"
 	"github.com/SteveVitali/claude-beckon/internal/agent/claudecode"
 	"github.com/SteveVitali/claude-beckon/internal/agent/codex"
+	"github.com/SteveVitali/claude-beckon/internal/agent/devin"
 	"github.com/SteveVitali/claude-beckon/internal/daemon"
 	"github.com/SteveVitali/claude-beckon/internal/focus"
 	"github.com/SteveVitali/claude-beckon/internal/notify"
@@ -165,6 +166,9 @@ func newAgents(spec agentSpec) *agent.Registry {
 			opts = append(opts, codex.WithSeen(func() bool { return spec.seen(codex.ID) }))
 		}
 		as = append(as, codex.New(opts...))
+	}
+	if spec.wants(devin.ID) {
+		as = append(as, devin.New(devin.WithHome(spec.home), devin.WithExecutable(spec.exe)))
 	}
 	r, err := agent.NewRegistry(as...)
 	if err != nil {

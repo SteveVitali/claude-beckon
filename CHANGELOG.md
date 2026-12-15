@@ -7,6 +7,15 @@ was verified on real machines and what is known not to be — and the project fo
 
 ## [Unreleased]
 
+### Added
+
+- **Codex and Devin CLI sessions** get beckon's states, banners and click-to-focus, with the same rule as Claude
+  Code's: a banner when the agent asks for input, and when a turn ends with no background work left. `init`
+  installs the hooks into `~/.codex/hooks.json` and `~/.config/devin/config.json`; Codex asks you to trust them
+  once in `/hooks`. Background subagents and shells are counted from the agents' events and the process table,
+  since neither agent reports them at the end of a turn.
+- **`sources.agents`** chooses the agents beckon watches (default `["claude-code", "codex", "devin"]`).
+
 ## [1.0.2] — 2026-12-14
 
 One fix, checked by the test suite and the release and brew rehearsals. The live checks owed since 1.0.0 are still

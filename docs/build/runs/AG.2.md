@@ -43,3 +43,5 @@ D-V101-1…15 are still OPEN and owed before v1.1.0; AG.2 closes none and opens 
     TestHooksStepAgentNote.
 - A dev build's `init --dry-run` in a throwaway HOME lists `~/.codex/hooks.json` with its 10 events and the trust
   note.
+
+> Correction 2026-12-15T19:50:53Z (`date -u`): the **Started** stamp above was estimated, not read from the clock, and it wrongly falls after **Closed**. AG.2 began after AG.1's closeout commit d3d17e3 (2026-12-15T19:24:30Z); its first commit, af709e1, is 2026-12-15T19:35:16Z.

@@ -61,3 +61,5 @@ no live stage and closes none of them. It opens none: the live Codex and Devin c
 ## Notes
 - A local work-in-progress commit was made with `--no-verify` by mistake. It was undone (`git reset --soft`) before
   any push, and the real commit ran the repo's hooks.
+
+> Correction 2026-12-15T19:50:53Z (`date -u`): the **Started** stamp above was estimated, not read from the clock. The branch's first commit, 0ba521f, is 2026-12-15T19:23:48Z, and work began after the spec commit 25597ac (2026-12-15T19:08:21Z).

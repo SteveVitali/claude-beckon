@@ -310,3 +310,16 @@ func TestSubagentToolsDoNotReopenTheTurn(t *testing.T) {
 	h.ev(agent.SubagentStop, func(e *agent.Event) { e.Subagent = &agent.Subagent{ID: "x"} })
 	h.want(Done, "")
 }
+
+// A shell the agent started with itself (an MCP server run through sh -c)
+// is not background work, however long it runs.
+func TestProbeIgnoresStartupHelpers(t *testing.T) {
+	h := newProbeHarness(t)
+	h.startTurn()
+	h.wait(5 * time.Second).ev(agent.Stop)
+	h.wait(time.Second).work(shellTask("77", h.start.Add(2*time.Second)))
+	h.want(Done, "")
+	if cs := h.wait(DefaultRegistryPoll).tick(); !hasCause(cs, CauseQuiescent) {
+		t.Fatalf("not confirmed: %v", causes(cs))
+	}
+}
