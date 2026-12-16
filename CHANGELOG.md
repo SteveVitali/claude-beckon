@@ -7,6 +7,12 @@ was verified on real machines and what is known not to be — and the project fo
 
 ## [Unreleased]
 
+## [1.1.0] — 2026-12-16
+
+Codex and Devin CLI support, and the live checks owed since 1.0.0. Every terminal and editor adapter but iTerm2 3.7's
+`it2` path is now verified on a real Mac (`docs/CAPABILITIES.md`). Still owed: iTerm2 ≥ 3.7, the screen-lock leg of
+presence, a click after sleep or reboot, `watch` over SSH and the GNOME check.
+
 ### Added
 
 - **Codex and Devin CLI sessions** get beckon's states, banners and click-to-focus, with the same rule as Claude
@@ -118,7 +124,8 @@ First release.
 - **On Linux, `init` cannot see Homebrew's systemd unit:** run the daemon through one of them (README).
 - **Windows:** built, not published; `status` only.
 
-[Unreleased]: https://github.com/SteveVitali/claude-beckon/compare/v1.0.2...HEAD
+[Unreleased]: https://github.com/SteveVitali/claude-beckon/compare/v1.1.0...HEAD
+[1.1.0]: https://github.com/SteveVitali/claude-beckon/compare/v1.0.2...v1.1.0
 [1.0.2]: https://github.com/SteveVitali/claude-beckon/compare/v1.0.1...v1.0.2
 [1.0.1]: https://github.com/SteveVitali/claude-beckon/compare/v1.0.0...v1.0.1
 [1.0.0]: https://github.com/SteveVitali/claude-beckon/releases/tag/v1.0.0
