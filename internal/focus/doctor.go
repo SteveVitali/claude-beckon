@@ -33,18 +33,29 @@ type Apps struct {
 	Lsappinfo string
 }
 
+// CursorApps are where Cursor is installed: Homebrew's `cursor` cask now
+// installs it as Grok Build.app, with the same bundle id (live, D-V101-8).
+var CursorApps = []string{"/Applications/Cursor.app", "/Applications/Grok Build.app"}
+
 // DefaultApps are the usual places.
 func DefaultApps(home string) Apps {
 	brew := func(name string) []string {
 		return []string{"/opt/homebrew/bin/" + name, "/usr/local/bin/" + name}
 	}
 	vscode := "/Applications/Visual Studio Code.app"
+	cursor := CursorApps[0]
+	for _, p := range CursorApps {
+		if _, err := os.Stat(p); err == nil {
+			cursor = p
+			break
+		}
+	}
 	return Apps{ITerm: "/Applications/iTerm.app", Terminal: "/System/Applications/Utilities/Terminal.app",
 		Plutil: doctor.PlutilPath, Search: []string{"/opt/homebrew/bin/it2", "/usr/local/bin/it2",
 			filepath.Join(home, ".iterm2", "it2")},
 		Bundles: map[string]string{Ghostty: "/Applications/Ghostty.app", WezTerm: "/Applications/WezTerm.app",
 			Kitty: "/Applications/kitty.app", Zed: "/Applications/Zed.app", VSCode: vscode,
-			Cursor: "/Applications/Cursor.app", Warp: "/Applications/Warp.app"},
+			Cursor: cursor, Warp: "/Applications/Warp.app"},
 		Bins: map[string][]string{
 			Tmux:     append(brew("tmux"), "/opt/local/bin/tmux", "/usr/bin/tmux"),
 			WezTerm:  append([]string{"/Applications/WezTerm.app/Contents/MacOS/wezterm"}, brew("wezterm")...),
@@ -52,7 +63,7 @@ func DefaultApps(home string) Apps {
 			Zed: append([]string{"/Applications/Zed.app/Contents/MacOS/cli", filepath.Join(home, ".local", "bin", "zed")},
 				brew("zed")...),
 			VSCode: append([]string{vscode + "/Contents/Resources/app/bin/code"}, brew("code")...),
-			Cursor: append([]string{"/Applications/Cursor.app/Contents/Resources/app/bin/cursor"}, brew("cursor")...),
+			Cursor: append([]string{cursor + "/Contents/Resources/app/bin/cursor"}, brew("cursor")...),
 		},
 		Lsappinfo: LsappinfoPath}
 }

@@ -16,6 +16,14 @@ was verified on real machines and what is known not to be — and the project fo
   since neither agent reports them at the end of a turn.
 - **`sources.agents`** chooses the agents beckon watches (default `["claude-code", "codex", "devin"]`).
 
+### Fixed
+
+- **Ghostty: looking at a session's pane now counts as presence.** Ghostty 1.4's AppleScript reports `frontmost` as
+  false even when it is in front, so beckon never held a banner back or marked a session seen in Ghostty; beckon now
+  asks Launch Services which app is in front.
+- **Cursor installed as "Grok Build".** Homebrew's `cursor` cask now installs `/Applications/Grok Build.app` (same
+  bundle id); beckon finds it there, so `doctor` and focus treat it as Cursor.
+
 ## [1.0.2] — 2026-12-14
 
 One fix, checked by the test suite and the release and brew rehearsals. The live checks owed since 1.0.0 are still

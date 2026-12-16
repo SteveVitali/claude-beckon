@@ -47,12 +47,14 @@ var TerminalCurrent = []string{
 	"end run",
 }
 
-// GhosttyCurrent reads Ghostty's focused terminal (1.4 or later).
+// GhosttyCurrent reads Ghostty's focused terminal (1.4 or later). It does
+// not ask Ghostty whether it is frontmost: Ghostty 1.4.0's `frontmost` reads
+// false even in front (live, D-V101-3), so Launch Services answers that
+// (frontGated).
 var GhosttyCurrent = []string{
 	"on run argv",
 	`if application id "com.mitchellh.ghostty" is not running then return "off"`,
 	`tell application id "com.mitchellh.ghostty"`,
-	`if not frontmost then return "back"`,
 	"try",
 	"set t to focused terminal of selected tab of front window",
 	`return "front" & (character id 9) & (id of t) & (character id 9) & (tty of t)`,
@@ -79,7 +81,7 @@ func (p Presence) Locate(env map[string]string, tty string) (string, presence.Te
 		return Terminal, current{p.OSA, TerminalCurrent}, "", true
 	case Ghostty:
 		if v := p.Tools.Ghostty; v == "" || ghosttyScriptable(v) {
-			return Ghostty, current{p.OSA, GhosttyCurrent}, "", true
+			return Ghostty, frontGated{p, BundleIDs[Ghostty], current{p.OSA, GhosttyCurrent}}, "", true
 		}
 	case WezTerm:
 		if pane := env["WEZTERM_PANE"]; p.Tools.WezTerm != "" && digits.MatchString(pane) {
@@ -199,6 +201,22 @@ func (c kittyCurrent) Current() (presence.Pane, error) {
 		}
 	}
 	return presence.Pane{Front: true}, nil
+}
+
+// frontGated reads a terminal's current pane only when Launch Services says
+// that terminal is the frontmost application (REQ-D-18).
+type frontGated struct {
+	p      Presence
+	bundle string
+	inner  presence.Terminal
+}
+
+func (g frontGated) Current() (presence.Pane, error) {
+	front, err := g.p.front()
+	if err != nil || front != g.bundle {
+		return presence.Pane{}, err
+	}
+	return g.inner.Current()
 }
 
 // tmuxCurrent: the frontmost application is a terminal whose current tab

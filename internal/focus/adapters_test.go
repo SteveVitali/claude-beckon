@@ -418,8 +418,15 @@ func TestPresenceInputsBeyondT8(t *testing.T) {
 
 	name, gh, id, ok := p.Locate(map[string]string{"TERM_PROGRAM": "ghostty"}, "/dev/ttys012")
 	x.osa.Answer("", "front\tT-1\t/dev/ttys012", 0)
+	front("com.googlecode.iterm2")
+	if pane, err := gh.Current(); err != nil || pane.Front || len(x.osa.Argvs()) != 0 {
+		t.Errorf("ghostty behind iTerm2 read as front, or was asked: %+v %v %q", pane, err, x.osa.Argvs())
+	}
+	// Launch Services decides who is in front: Ghostty 1.4.0's own
+	// `frontmost` reads false even when it is (D-V101-3)
+	front("com.mitchellh.ghostty")
 	if pane, err := gh.Current(); !ok || name != Ghostty || id != "" || err != nil || pane.TTY != "/dev/ttys012" ||
-		!slices.Equal(x.osa.Argvs()[0], osa.Argv(GhosttyCurrent)) {
+		!slices.Equal(x.osa.Argvs()[0], osa.Argv(GhosttyCurrent)) || slices.Contains(GhosttyCurrent, `if not frontmost then return "back"`) {
 		t.Errorf("ghostty %s %v %+v %v", name, ok, pane, err)
 	}
 	p.Tools.Ghostty = "1.3.1"

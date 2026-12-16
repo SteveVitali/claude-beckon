@@ -550,3 +550,14 @@ func TestPresenceInputs(t *testing.T) {
 		t.Error("an unknown terminal has a presence input")
 	}
 }
+
+// Cursor installed as Grok Build.app (Homebrew's `cursor` cask, same bundle
+// id) is still Cursor, by its GUI ancestor (live, D-V101-8).
+func TestGrokBuildIsCursor(t *testing.T) {
+	if hostApps["Grok Build.app"] != Cursor || hostApps["Cursor.app"] != Cursor {
+		t.Errorf("host apps %v", hostApps)
+	}
+	if !slices.Contains(CursorApps, "/Applications/Grok Build.app") {
+		t.Errorf("cursor apps %v", CursorApps)
+	}
+}

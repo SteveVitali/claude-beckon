@@ -117,7 +117,7 @@ func (f *Focuser) host(pid int) (term, app string) {
 // hostApps are the application bundles whose adapters need no environment:
 // a tty, or the working directory, finds the session.
 var hostApps = map[string]string{"iTerm.app": ITerm2, "Terminal.app": Terminal, "Ghostty.app": Ghostty,
-	"Zed.app": Zed, "Visual Studio Code.app": VSCode, "Cursor.app": Cursor}
+	"Zed.app": Zed, "Visual Studio Code.app": VSCode, "Cursor.app": Cursor, "Grok Build.app": Cursor}
 
 // hosted focuses the tab on tty in the terminal application above pid: by
 // the tty where its adapter can, else that application. False when no
